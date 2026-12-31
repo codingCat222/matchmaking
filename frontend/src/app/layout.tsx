@@ -3,10 +3,14 @@ import { LocationGate } from '@/components/shared/location-gate';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'UniLink — UNIOSUN Social, Academic & Matchmaking Platform',
+  title: 'UniConnect — Meet • Learn • Belong (UNIOSUN)',
   description:
     'Connect with UNIOSUN coursemates across every level, discover compatible matches, and access academic resources.',
   manifest: '/manifest.json',
+  icons: {
+    icon: '/images/uniconnect-logo.jpg',
+    apple: '/images/uniconnect-logo.jpg',
+  },
 };
 
 export const viewport: Viewport = {

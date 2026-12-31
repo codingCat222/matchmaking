@@ -250,9 +250,9 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
             <UniLinkLogo size={40} />
             <div>
               <span className="text-xl font-extrabold tracking-tight text-[#171525]">
-                Uni<span className="text-[#6C5CE7]">Link</span>
+                Uni<span className="text-[#6C5CE7]">Connect</span>
               </span>
-              <p className="text-[11px] font-medium text-[#65607C] -mt-0.5">UNIOSUN Campus</p>
+              <p className="text-[11px] font-medium text-[#65607C] -mt-0.5">Meet • Learn • Belong</p>
             </div>
           </Link>
 

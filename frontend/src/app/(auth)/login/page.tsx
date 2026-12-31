@@ -53,7 +53,7 @@ export default function LoginPage() {
           <UniLinkLogo size={44} />
           <div>
             <h1 className="text-2xl font-extrabold text-[#171525]">Welcome back</h1>
-            <p className="text-xs text-[#65607C]">Sign in to UniLink · UNIOSUN</p>
+            <p className="text-xs text-[#65607C]">Sign in to UniConnect · UNIOSUN</p>
           </div>
         </div>
 

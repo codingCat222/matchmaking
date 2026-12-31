@@ -10,38 +10,19 @@ export function UniLinkLogo({
   className?: string;
 }) {
   return (
-    <svg
+    <img
+      src="/images/uniconnect-logo.jpg"
+      alt="UniConnect logo"
       width={size}
       height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={cn('shrink-0', className)}
-      aria-label="UniLink logo"
-    >
-      {/* Solid purple rounded emblem */}
-      <rect width="64" height="64" rx="18" fill="#6C5CE7" />
-      {/* Interlocking U-link mark symbolizing campus connection & matchmaking */}
-      <path
-        d="M20 19V34C20 40.6274 25.3726 46 32 46C38.6274 46 44 40.6274 44 34V19"
-        stroke="#FFFFFF"
-        strokeWidth="6.5"
-        strokeLinecap="round"
-      />
-      {/* Connection bridge node at top */}
-      <circle cx="20" cy="19" r="3.5" fill="#ECE8FF" />
-      <circle cx="44" cy="19" r="3.5" fill="#ECE8FF" />
-      {/* Small campus spark / heart-dot inside the U */}
-      <path
-        d="M32 23.5L33.9 27.6L38 29.5L33.9 31.4L32 35.5L30.1 31.4L26 29.5L30.1 27.6L32 23.5Z"
-        fill="#FFFFFF"
-      />
-    </svg>
+      style={{ width: size, height: size }}
+      className={cn('shrink-0 rounded-2xl object-cover bg-black', className)}
+    />
   );
 }
 
 export function UniLinkPreloader({
-  message = 'Loading UniLink...',
+  message = 'Meet • Learn • Belong',
   fullScreen = false,
 }: {
   message?: string;
@@ -55,16 +36,15 @@ export function UniLinkPreloader({
       )}
     >
       <div className="relative flex items-center justify-center">
-        {/* Crisp solid purple spinner ring */}
-        <div className="w-24 h-24 rounded-full border-4 border-[#ECE8FF] border-t-[#6C5CE7] animate-spin" />
+        <div className="w-28 h-28 rounded-full border-4 border-[#ECE8FF] border-t-[#6C5CE7] animate-spin" />
         <div className="absolute inset-0 flex items-center justify-center">
-          <UniLinkLogo size={54} className="animate-pulse" />
+          <UniLinkLogo size={74} className="rounded-full animate-pulse" />
         </div>
       </div>
 
       <div className="mt-5 space-y-1">
-        <p className="text-lg font-extrabold tracking-tight text-[#171525]">
-          Uni<span className="text-[#6C5CE7]">Link</span>
+        <p className="text-xl font-extrabold tracking-tight text-[#171525]">
+          Uni<span className="text-[#6C5CE7]">Connect</span>
         </p>
         <p className="text-xs font-semibold text-[#65607C]">{message}</p>
       </div>

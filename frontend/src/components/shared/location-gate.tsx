@@ -226,10 +226,10 @@ export function LocationGate({ children }: { children: React.ReactNode }) {
                 Location Required
               </span>
               <h2 className="text-2xl font-extrabold text-[#171525]">
-                Enable Location to Access <span className="text-[#6C5CE7]">UniLink</span>
+                Enable Location to Access <span className="text-[#6C5CE7]">UniConnect</span>
               </h2>
               <p className="text-xs sm:text-sm text-[#65607C] leading-relaxed">
-                UniLink uses your real GPS location to verify nearby UNIOSUN students, show your
+                UniConnect uses your real GPS location to verify nearby UNIOSUN students, show your
                 live campus area, and power accurate local matchmaking. You must allow location
                 access to continue.
               </p>

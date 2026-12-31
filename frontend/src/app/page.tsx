@@ -9,7 +9,7 @@ export default function LandingPage() {
         <div className="flex items-center gap-2.5">
           <UniLinkLogo size={38} />
           <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#171525]">
-            Uni<span className="text-[#6C5CE7]">Link</span>
+            Uni<span className="text-[#6C5CE7]">Connect</span>
           </span>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
@@ -41,7 +41,7 @@ export default function LandingPage() {
           </h1>
 
           <p className="text-sm sm:text-lg text-[#65607C] leading-relaxed max-w-xl">
-            UniLink brings together UNIOSUN students across 100L–600L with AI compatibility
+            UniConnect brings together UNIOSUN students across 100L–600L with smart compatibility
             matchmaking, real-time chat &amp; video calls, and 430+ verified UNIOSUN lecture notes
             and past questions.
           </p>
@@ -57,7 +57,7 @@ export default function LandingPage() {
               href="/login"
               className="w-full sm:w-auto text-center px-7 py-3.5 sm:py-4 rounded-full bg-[#F6F4FF] text-[#171525] font-bold text-sm border border-[#6C5CE7]/15 hover:bg-[#ECE8FF] transition"
             >
-              Sign in to UniLink
+              Sign in to UniConnect
             </Link>
           </div>
 
