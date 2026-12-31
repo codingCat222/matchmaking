@@ -120,15 +120,27 @@ export default function HomePage() {
 
   const loadData = async (showLoader = false) => {
     if (showLoader) setLoadingHome(true);
+    setFeedError('');
     try {
-      const [discRes, postsRes] = await Promise.all([
+      const [discResult, postsResult] = await Promise.allSettled([
         apiRequest<{ items: StudentCard[] }>('/discovery/students?limit=8'),
         apiRequest<FeedPost[]>('/posts', { skipAuth: true }),
       ]);
-      setStudents(discRes.items ?? []);
-      setPosts(postsRes ?? []);
-    } catch {
-      // handled gracefully
+
+      if (discResult.status === 'fulfilled') {
+        setStudents(discResult.value?.items ?? []);
+      } else if ((discResult.reason as any)?.status === 401) {
+        router.replace('/login');
+        return;
+      }
+
+      if (postsResult.status === 'fulfilled') {
+        setPosts(postsResult.value ?? []);
+      }
+
+      if (discResult.status === 'rejected' && postsResult.status === 'rejected') {
+        setFeedError('Could not load campus feed. Tap Retry to reload.');
+      }
     } finally {
       setLoadingHome(false);
     }
@@ -318,8 +330,15 @@ export default function HomePage() {
       </div>
 
       {feedError && (
-        <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-bold text-rose-700">
-          {feedError}
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-bold text-rose-700 flex items-center justify-between gap-3">
+          <span>{feedError}</span>
+          <button
+            type="button"
+            onClick={() => loadData(true)}
+            className="px-3 py-1 rounded-full bg-rose-600 text-white text-[11px] font-bold shrink-0"
+          >
+            Retry
+          </button>
         </div>
       )}
 
