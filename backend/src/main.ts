@@ -10,8 +10,17 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  const configuredOrigins = (configService.get<string>('frontendUrl') ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: [configService.get<string>('frontendUrl') ?? 'http://localhost:3000', 'http://localhost:3000'],
+    origin: [
+      ...configuredOrigins,
+      'http://localhost:3000',
+      'https://frontend-alpha-ruby-48.vercel.app',
+    ],
     credentials: true,
   });
 

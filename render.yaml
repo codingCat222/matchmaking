@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: unilink-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build:shared && npm run prisma:generate --workspace=backend && npm run build:backend
+    startCommand: node backend/dist/main.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FRONTEND_URL
+        value: https://frontend-alpha-ruby-48.vercel.app
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 7d
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 30d
+      - key: GEMINI_API_KEY
+        sync: false
