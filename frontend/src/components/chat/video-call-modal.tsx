@@ -3,12 +3,13 @@
 import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getChatSocket } from '@/lib/socket';
-import { playRingtoneChime } from '@/lib/sounds';
+import { playOutgoingDialTone, playRingtoneChime } from '@/lib/sounds';
 
 export interface ActiveCallSession {
   conversationId: string;
   direction: 'outgoing' | 'incoming';
   callType: 'video' | 'audio';
+  peerUserId: string;
   peerName: string;
   peerAvatar?: string | null;
   myUserId: string;
@@ -81,6 +82,7 @@ export function VideoCallModal({
       if (event.candidate) {
         socket.emit('ice_candidate', {
           conversationId: session.conversationId,
+          targetUserId: session.peerUserId,
           candidate: event.candidate.toJSON(),
         });
       }
@@ -108,7 +110,15 @@ export function VideoCallModal({
   useEffect(() => {
     if (status !== 'ringing') return;
     playRingtoneChime();
-    const id = setInterval(() => playRingtoneChime(), 2800);
+    const id = setInterval(() => playRingtoneChime(), 2200);
+    return () => clearInterval(id);
+  }, [status]);
+
+  // Outgoing WhatsApp-style calling dial tone while waiting for answer
+  useEffect(() => {
+    if (status !== 'calling') return;
+    playOutgoingDialTone();
+    const id = setInterval(() => playOutgoingDialTone(), 2800);
     return () => clearInterval(id);
   }, [status]);
 
@@ -126,6 +136,7 @@ export function VideoCallModal({
         socket.emit('call_offer', {
           conversationId: session.conversationId,
           fromUserId: session.myUserId,
+          targetUserId: session.peerUserId,
           callerName: session.myName,
           callerAvatar: session.myAvatar,
           callType: session.callType,
@@ -200,6 +211,7 @@ export function VideoCallModal({
 
       getChatSocket().emit('call_answer', {
         conversationId: session.conversationId,
+        targetUserId: session.peerUserId,
         answer,
       });
       setStatus('connected');
@@ -216,6 +228,7 @@ export function VideoCallModal({
     const wasConnected = status === 'connected';
     socket.emit(wasRinging ? 'call_reject' : 'call_end', {
       conversationId: session.conversationId,
+      targetUserId: session.peerUserId,
     });
     cleanup();
     onClose({

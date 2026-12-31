@@ -21,6 +21,7 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { ActiveCallSession, VideoCallModal } from '@/components/chat/video-call-modal';
 import {
   getStoredLocation,
   StoredLocation,
@@ -29,6 +30,7 @@ import {
 import { UniLinkLogo } from '@/components/shared/unilink-logo';
 import { apiRequest } from '@/lib/api-client';
 import { clearAuthSession, getStoredUser, StoredUser } from '@/lib/auth';
+import { getChatSocket } from '@/lib/socket';
 import {
   isSoundMuted,
   playMatchSound,
@@ -63,9 +65,17 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<StoredUser | null>(null);
   const [muted, setMuted] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [toast, setToast] = useState<{ title: string; body: string } | null>(null);
+  const [toast, setToast] = useState<{
+    id: string;
+    type: string;
+    title: string;
+    body: string;
+    data?: any;
+  } | null>(null);
   const [locationLabel, setLocationLabel] = useState<string>('Detecting location...');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [incomingCall, setIncomingCall] = useState<ActiveCallSession | null>(null);
+  const [hideBottomNav, setHideBottomNav] = useState(false);
   const lastSeenNotifId = useRef<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -110,6 +120,57 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [menuOpen]);
 
+  // Register user on Socket.IO globally so incoming calls ring on ANY page
+  useEffect(() => {
+    if (!user) return;
+    const socket = getChatSocket();
+    const register = () => socket.emit('register_user', { userId: user.id });
+    register();
+    socket.on('connect', register);
+
+    const onIncomingCall = (data: {
+      conversationId: string;
+      fromUserId: string;
+      callerName: string;
+      callerAvatar?: string | null;
+      callType: 'video' | 'audio';
+      offer: RTCSessionDescriptionInit;
+    }) => {
+      if (data.fromUserId === user.id) return;
+      setIncomingCall({
+        conversationId: data.conversationId,
+        direction: 'incoming',
+        callType: data.callType,
+        peerUserId: data.fromUserId,
+        peerName: data.callerName,
+        peerAvatar: data.callerAvatar,
+        myUserId: user.id,
+        myName: user.fullName,
+        myAvatar: user.profile?.avatarUrl,
+        incomingOffer: data.offer,
+      });
+    };
+
+    socket.on('incoming_call', onIncomingCall);
+    return () => {
+      socket.off('connect', register);
+      socket.off('incoming_call', onIncomingCall);
+    };
+  }, [user]);
+
+  // Hide mobile floating bottom nav when inside a full-screen mobile chat thread
+  useEffect(() => {
+    const onChatToggle = (e: Event) => {
+      setHideBottomNav(Boolean((e as CustomEvent<boolean>).detail));
+    };
+    window.addEventListener('unilink-mobile-chat-open', onChatToggle);
+    return () => window.removeEventListener('unilink-mobile-chat-open', onChatToggle);
+  }, []);
+
+  useEffect(() => {
+    setHideBottomNav(false);
+  }, [pathname]);
+
   // Poll for live in-app notifications & play sound when a new one arrives
   useEffect(() => {
     if (!user) return;
@@ -118,7 +179,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     const checkNotifications = async () => {
       try {
         const list = await apiRequest<
-          { id: string; type: string; title: string; body: string; isRead: boolean }[]
+          { id: string; type: string; title: string; body: string; data?: any; isRead: boolean }[]
         >('/notifications');
         if (!active || !Array.isArray(list)) return;
 
@@ -139,10 +200,16 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
           else if (newest.type === 'NEW_MESSAGE') playMessageSound();
           else playNotificationSound();
 
-          setToast({ title: newest.title, body: newest.body });
+          setToast({
+            id: newest.id,
+            type: newest.type,
+            title: newest.title,
+            body: newest.body,
+            data: newest.data,
+          });
           setTimeout(() => {
             if (active) setToast(null);
-          }, 5000);
+          }, 5500);
         }
       } catch {
         // ignore transient polling errors
@@ -150,7 +217,7 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     };
 
     checkNotifications();
-    const interval = setInterval(checkNotifications, 12000);
+    const interval = setInterval(checkNotifications, 40000);
     return () => {
       active = false;
       clearInterval(interval);
@@ -411,9 +478,21 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Live In-App Notification Toast */}
+      {/* Live Clickable In-App Notification Toast */}
       {toast && (
-        <div className="fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-[#6C5CE7]/25 shadow-xl p-4 flex items-start gap-3">
+        <div
+          onClick={() => {
+            const target = toast.data?.conversationId
+              ? `/messages?conversationId=${toast.data.conversationId}`
+              : toast.data?.requesterId
+                ? `/students/${toast.data.requesterId}`
+                : '/notifications';
+            apiRequest(`/notifications/${toast.id}/read`, { method: 'PATCH' }).catch(() => {});
+            setToast(null);
+            router.push(target);
+          }}
+          className="fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-[#6C5CE7]/25 shadow-xl p-4 flex items-start gap-3 cursor-pointer hover:border-[#6C5CE7] transition"
+        >
           <div className="w-9 h-9 rounded-full bg-[#ECE8FF] text-[#6C5CE7] flex items-center justify-center shrink-0">
             <Bell className="w-4 h-4" />
           </div>
@@ -423,7 +502,10 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
           </div>
           <button
             type="button"
-            onClick={() => setToast(null)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setToast(null);
+            }}
             className="text-[#65607C] hover:text-[#171525]"
           >
             <X className="w-4 h-4" />
@@ -431,30 +513,40 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Floating Dark Pill Bottom Nav */}
-      <nav className="lg:hidden fixed bottom-4 inset-x-4 z-40 max-w-md mx-auto">
-        <div className="bg-[#13111C] rounded-full p-2 shadow-2xl shadow-[#13111C]/30 flex items-center justify-between">
-          {mobilePillNav.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  'flex items-center justify-center w-12 h-12 rounded-full transition-all',
-                  active
-                    ? 'bg-white text-[#13111C] shadow-md scale-105'
-                    : 'text-white/75 hover:text-white',
-                )}
-                aria-label={item.label}
-              >
-                <Icon className="w-5 h-5" />
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Global Incoming Call Overlay (works from ANY page!) */}
+      {incomingCall && (
+        <VideoCallModal
+          session={incomingCall}
+          onClose={() => setIncomingCall(null)}
+        />
+      )}
+
+      {/* Floating Dark Pill Bottom Nav (hidden inside active mobile chat thread) */}
+      {!hideBottomNav && (
+        <nav className="lg:hidden fixed bottom-4 inset-x-4 z-40 max-w-md mx-auto">
+          <div className="bg-[#13111C] rounded-full p-2 shadow-2xl shadow-[#13111C]/30 flex items-center justify-between">
+            {mobilePillNav.map((item) => {
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    'flex items-center justify-center w-12 h-12 rounded-full transition-all',
+                    active
+                      ? 'bg-white text-[#13111C] shadow-md scale-105'
+                      : 'text-white/75 hover:text-white',
+                  )}
+                  aria-label={item.label}
+                >
+                  <Icon className="w-5 h-5" />
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

@@ -96,7 +96,7 @@ export function LocationGate({ children }: { children: React.ReactNode }) {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    const timer = setTimeout(() => setShowSplash(false), 750);
+    const timer = setTimeout(() => setShowSplash(false), 350);
     return () => clearTimeout(timer);
   }, []);
 

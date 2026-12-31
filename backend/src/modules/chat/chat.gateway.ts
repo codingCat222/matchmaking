@@ -18,6 +18,17 @@ export class ChatGateway {
 
   constructor(private readonly chatService: ChatService) {}
 
+  @SubscribeMessage('register_user')
+  handleRegisterUser(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { userId: string },
+  ) {
+    if (data?.userId) {
+      client.join(`user:${data.userId}`);
+    }
+    return { registered: data?.userId };
+  }
+
   @SubscribeMessage('join_conversation')
   handleJoin(
     @ConnectedSocket() client: Socket,
@@ -55,7 +66,7 @@ export class ChatGateway {
     return msg;
   }
 
-  // WebRTC Video / Voice Call Signaling
+  // WebRTC Video / Voice Call Signaling (routes to both conversation room AND target user's global room)
   @SubscribeMessage('call_offer')
   handleCallOffer(
     @ConnectedSocket() client: Socket,
@@ -63,6 +74,7 @@ export class ChatGateway {
     data: {
       conversationId: string;
       fromUserId: string;
+      targetUserId?: string;
       callerName: string;
       callerAvatar?: string | null;
       callType: 'video' | 'audio';
@@ -70,37 +82,52 @@ export class ChatGateway {
     },
   ) {
     client.to(data.conversationId).emit('incoming_call', data);
+    if (data.targetUserId) {
+      this.server.to(`user:${data.targetUserId}`).emit('incoming_call', data);
+    }
   }
 
   @SubscribeMessage('call_answer')
   handleCallAnswer(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { conversationId: string; answer: any },
+    @MessageBody() data: { conversationId: string; targetUserId?: string; answer: any },
   ) {
     client.to(data.conversationId).emit('call_answered', data);
+    if (data.targetUserId) {
+      this.server.to(`user:${data.targetUserId}`).emit('call_answered', data);
+    }
   }
 
   @SubscribeMessage('ice_candidate')
   handleIceCandidate(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { conversationId: string; candidate: any },
+    @MessageBody() data: { conversationId: string; targetUserId?: string; candidate: any },
   ) {
     client.to(data.conversationId).emit('ice_candidate', data);
+    if (data.targetUserId) {
+      this.server.to(`user:${data.targetUserId}`).emit('ice_candidate', data);
+    }
   }
 
   @SubscribeMessage('call_reject')
   handleCallReject(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { conversationId: string },
+    @MessageBody() data: { conversationId: string; targetUserId?: string },
   ) {
     client.to(data.conversationId).emit('call_rejected', data);
+    if (data.targetUserId) {
+      this.server.to(`user:${data.targetUserId}`).emit('call_rejected', data);
+    }
   }
 
   @SubscribeMessage('call_end')
   handleCallEnd(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { conversationId: string },
+    @MessageBody() data: { conversationId: string; targetUserId?: string },
   ) {
     client.to(data.conversationId).emit('call_ended', data);
+    if (data.targetUserId) {
+      this.server.to(`user:${data.targetUserId}`).emit('call_ended', data);
+    }
   }
 }

@@ -78,13 +78,27 @@ export function playMatchSound() {
   playTone(ctx, 1046.5, 0.27, 0.32, 0.12, 'sine');
 }
 
-/** Pleasant 2-pulse ringtone chime for incoming video/voice calls */
+/** Pleasant rhythmic phone ringtone + vibration for incoming video/voice calls */
 export function playRingtoneChime() {
+  if (isSoundMuted()) return;
+  if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    navigator.vibrate([250, 120, 250]);
+  }
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  playTone(ctx, 659.25, 0, 0.22, 0.14, 'sine');
+  playTone(ctx, 880, 0.18, 0.26, 0.14, 'sine');
+  playTone(ctx, 987.77, 0.36, 0.22, 0.12, 'sine');
+  playTone(ctx, 659.25, 0.72, 0.22, 0.14, 'sine');
+  playTone(ctx, 880, 0.9, 0.28, 0.14, 'sine');
+}
+
+/** Classic WhatsApp-style outgoing calling ringback tone while waiting for answer */
+export function playOutgoingDialTone() {
   if (isSoundMuted()) return;
   const ctx = getAudioContext();
   if (!ctx) return;
-  playTone(ctx, 659.25, 0, 0.18, 0.12, 'sine');
-  playTone(ctx, 880, 0.16, 0.24, 0.12, 'sine');
-  playTone(ctx, 659.25, 0.52, 0.18, 0.12, 'sine');
-  playTone(ctx, 880, 0.68, 0.24, 0.12, 'sine');
+  // Soft dual-tone ringback (440Hz + 480Hz)
+  playTone(ctx, 440, 0, 0.9, 0.06, 'sine');
+  playTone(ctx, 480, 0, 0.9, 0.06, 'sine');
 }

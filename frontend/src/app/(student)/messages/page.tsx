@@ -118,6 +118,13 @@ export default function MessagesPage() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    window.dispatchEvent(new CustomEvent('unilink-mobile-chat-open', { detail: mobileShowThread }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('unilink-mobile-chat-open', { detail: false }));
+    };
+  }, [mobileShowThread]);
+
+  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeId, mobileShowThread]);
 
@@ -180,6 +187,7 @@ export default function MessagesPage() {
         conversationId: data.conversationId,
         direction: 'incoming',
         callType: data.callType,
+        peerUserId: data.fromUserId,
         peerName: data.callerName,
         peerAvatar: data.callerAvatar,
         myUserId: me.id,
@@ -272,6 +280,7 @@ export default function MessagesPage() {
       conversationId: activeId,
       direction: 'outgoing',
       callType,
+      peerUserId: activePeer.id,
       peerName: activePeer.fullName,
       peerAvatar: activePeer.profile?.avatarUrl,
       myUserId: me.id,
@@ -433,11 +442,13 @@ export default function MessagesPage() {
           </div>
         </section>
 
-        {/* RIGHT PANE: WhatsApp-style Full Chat Thread */}
+        {/* RIGHT PANE: WhatsApp-style Fixed Full Chat Thread */}
         <section
           className={cn(
-            'lg:col-span-8 bg-white rounded-[28px] border border-[#6C5CE7]/15 flex flex-col justify-between overflow-hidden min-w-0 h-[72vh] lg:h-[76vh]',
-            mobileShowThread ? 'flex' : 'hidden lg:flex',
+            'lg:col-span-8 bg-white lg:rounded-[28px] lg:border lg:border-[#6C5CE7]/15 flex flex-col justify-between overflow-hidden min-w-0',
+            mobileShowThread
+              ? 'fixed inset-x-0 top-[65px] bottom-0 z-20 flex lg:static lg:h-[76vh]'
+              : 'hidden lg:flex lg:h-[76vh]',
           )}
         >
           {!activeId ? (
@@ -534,7 +545,11 @@ export default function MessagesPage() {
                           key={m.id}
                           className={cn('flex', isMine ? 'justify-end' : 'justify-start')}
                         >
-                          <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-white border border-[#6C5CE7]/20 text-xs max-w-[85%]">
+                          <button
+                            type="button"
+                            onClick={() => startCall(callInfo.callType)}
+                            className="inline-flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-white border border-[#6C5CE7]/20 hover:border-[#6C5CE7] text-xs max-w-[85%] text-left transition"
+                          >
                             <div
                               className={cn(
                                 'w-8 h-8 rounded-full flex items-center justify-center shrink-0',
@@ -553,14 +568,18 @@ export default function MessagesPage() {
                             </div>
                             <div className="min-w-0">
                               <p className="font-extrabold text-[#171525]">
-                                {callInfo.callType === 'video' ? 'Video Call' : 'Voice Call'}
+                                {isMissed
+                                  ? `Missed ${callInfo.callType} call`
+                                  : callInfo.callType === 'video'
+                                    ? 'Video call'
+                                    : 'Voice call'}
                               </p>
                               <p className="text-[11px] font-semibold text-[#65607C] break-words">
-                                {isMine ? 'You · ' : `${m.sender.fullName.split(' ')[0]} · `}
-                                {callInfo.label}
+                                {isMissed ? 'Tap to call back' : callInfo.label} ·{' '}
+                                {formatTime(m.createdAt)}
                               </p>
                             </div>
-                          </div>
+                          </button>
                         </div>
                       );
                     }
