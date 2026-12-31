@@ -1,0 +1,370 @@
+'use client';
+
+import {
+  Bell,
+  BookOpen,
+  ChevronLeft,
+  Compass,
+  Heart,
+  Home,
+  LogOut,
+  MapPin,
+  MessageCircle,
+  Shield,
+  Sparkles,
+  User,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { getStoredLocation, StoredLocation, syncLocationToBackend } from '@/components/shared/location-gate';
+import { UniLinkLogo } from '@/components/shared/unilink-logo';
+import { apiRequest } from '@/lib/api-client';
+import { clearAuthSession, getStoredUser, StoredUser } from '@/lib/auth';
+import {
+  isSoundMuted,
+  playMatchSound,
+  playMessageSound,
+  playNotificationSound,
+  setSoundMuted,
+} from '@/lib/sounds';
+import { cn } from '@/lib/utils';
+
+const desktopNav = [
+  { href: '/home', label: 'Home', icon: Home },
+  { href: '/discover', label: 'Discover', icon: Compass },
+  { href: '/matchmaking', label: 'Match', icon: Sparkles },
+  { href: '/matches', label: 'My Matches', icon: Heart },
+  { href: '/messages', label: 'Messages', icon: MessageCircle },
+  { href: '/library', label: 'Library', icon: BookOpen },
+  { href: '/communities', label: 'Communities', icon: Users },
+  { href: '/profile', label: 'Profile', icon: User },
+];
+
+const mobilePillNav = [
+  { href: '/home', label: 'Home', icon: Home },
+  { href: '/discover', label: 'Discover', icon: Compass },
+  { href: '/matchmaking', label: 'Match', icon: Sparkles },
+  { href: '/messages', label: 'Messages', icon: MessageCircle },
+  { href: '/library', label: 'Library', icon: BookOpen },
+];
+
+export function StudentShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [user, setUser] = useState<StoredUser | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [toast, setToast] = useState<{ title: string; body: string } | null>(null);
+  const [locationLabel, setLocationLabel] = useState<string>('Detecting location...');
+  const lastSeenNotifId = useRef<string | null>(null);
+
+  useEffect(() => {
+    const stored = getStoredUser();
+    if (!stored) {
+      router.replace('/login');
+      return;
+    }
+    setUser(stored);
+    setMuted(isSoundMuted());
+
+    const loc = getStoredLocation();
+    if (loc) {
+      setLocationLabel(loc.locationLabel);
+      syncLocationToBackend(loc);
+    }
+
+    const onLocUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<StoredLocation>).detail;
+      if (detail?.locationLabel) {
+        setLocationLabel(detail.locationLabel);
+      }
+    };
+    window.addEventListener('unilink-location-updated', onLocUpdate);
+    return () => window.removeEventListener('unilink-location-updated', onLocUpdate);
+  }, [router]);
+
+  // Poll for live in-app notifications & play sound when a new one arrives
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+
+    const checkNotifications = async () => {
+      try {
+        const list = await apiRequest<
+          { id: string; type: string; title: string; body: string; isRead: boolean }[]
+        >('/notifications');
+        if (!active || !Array.isArray(list)) return;
+
+        const unread = list.filter((n) => !n.isRead);
+        setUnreadCount(unread.length);
+
+        const newest = list[0];
+        if (!newest) return;
+
+        if (lastSeenNotifId.current === null) {
+          lastSeenNotifId.current = newest.id;
+          return;
+        }
+
+        if (newest.id !== lastSeenNotifId.current) {
+          lastSeenNotifId.current = newest.id;
+          if (newest.type === 'NEW_MATCH') playMatchSound();
+          else if (newest.type === 'NEW_MESSAGE') playMessageSound();
+          else playNotificationSound();
+
+          setToast({ title: newest.title, body: newest.body });
+          setTimeout(() => {
+            if (active) setToast(null);
+          }, 5000);
+        }
+      } catch {
+        // ignore transient polling errors
+      }
+    };
+
+    checkNotifications();
+    const interval = setInterval(checkNotifications, 12000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [user]);
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setSoundMuted(next);
+    if (!next) {
+      playNotificationSound();
+    }
+  };
+
+  const handleLogout = () => {
+    clearAuthSession();
+    router.push('/login');
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col lg:flex-row">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-68 lg:flex-col lg:fixed lg:inset-y-0 bg-white/80 backdrop-blur-xl border-r border-[#6C5CE7]/10 px-5 py-6 justify-between z-30">
+        <div>
+          <Link href="/home" className="flex items-center gap-3 px-2 mb-8">
+            <UniLinkLogo size={40} />
+            <div>
+              <span className="text-xl font-extrabold tracking-tight text-[#171525]">
+                Uni<span className="text-[#6C5CE7]">Link</span>
+              </span>
+              <p className="text-[11px] font-medium text-[#65607C] -mt-0.5">UNIOSUN Campus</p>
+            </div>
+          </Link>
+
+          <nav className="space-y-1.5">
+            {desktopNav.map((item) => {
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    'flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all',
+                    active
+                      ? 'bg-[#13111C] text-white shadow-lg shadow-[#13111C]/15'
+                      : 'text-[#65607C] hover:bg-[#ECE8FF]/70 hover:text-[#171525]',
+                  )}
+                >
+                  <Icon className={cn('w-5 h-5', active ? 'text-[#C4B5FD]' : '')} />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+
+            {(user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') && (
+              <Link
+                href="/admin"
+                className={cn(
+                  'flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all mt-4 border border-[#6C5CE7]/20',
+                  pathname.startsWith('/admin')
+                    ? 'bg-[#6C5CE7] text-white'
+                    : 'text-[#6C5CE7] hover:bg-[#ECE8FF]',
+                )}
+              >
+                <Shield className="w-5 h-5" />
+                <span>Admin Dashboard</span>
+              </Link>
+            )}
+          </nav>
+        </div>
+
+        <div className="pt-4 border-t border-[#6C5CE7]/10">
+          {user && (
+            <div className="flex items-center justify-between gap-2 px-2 py-2">
+              <Link href="/profile" className="flex items-center gap-3 min-w-0">
+                <img
+                  src={
+                    user.profile?.avatarUrl ||
+                    'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=200&auto=format&fit=crop&q=80'
+                  }
+                  alt={user.fullName}
+                  className="w-10 h-10 rounded-full object-cover ring-2 ring-[#6C5CE7]/30"
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#171525] truncate">{user.fullName}</p>
+                  <p className="text-xs text-[#65607C] truncate">
+                    {user.profile?.academicLevel?.levelNumber ?? 200}L ·{' '}
+                    {user.profile?.department?.code ?? 'UNIOSUN'}
+                  </p>
+                </div>
+              </Link>
+              <button
+                onClick={handleLogout}
+                title="Log out"
+                className="p-2 rounded-xl text-[#65607C] hover:bg-rose-50 hover:text-rose-600 transition"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 lg:pl-68 flex flex-col min-h-screen">
+        {/* Top Header with Back button on all non-home pages */}
+        <header className="sticky top-0 z-20 flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4 bg-white/95 border-b border-[#6C5CE7]/10 backdrop-blur-md">
+          <div className="flex items-center gap-2.5">
+            {pathname !== '/home' ? (
+              <button
+                type="button"
+                onClick={() => router.back()}
+                aria-label="Go back"
+                className="w-10 h-10 rounded-full bg-[#F6F4FF] border border-[#6C5CE7]/15 flex items-center justify-center text-[#171525] hover:bg-[#ECE8FF] hover:text-[#6C5CE7] transition"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            ) : (
+              <Link
+                href="/notifications"
+                className="lg:hidden w-10 h-10 rounded-full bg-[#F6F4FF] border border-[#6C5CE7]/15 flex items-center justify-center text-[#171525] hover:bg-[#ECE8FF]"
+              >
+                <Bell className="w-5 h-5" />
+              </Link>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event('unilink-request-location'))}
+            title="Tap to refresh your live location"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white shadow-sm border border-[#6C5CE7]/15 text-xs sm:text-sm font-semibold text-[#171525] hover:border-[#6C5CE7] transition max-w-[220px] sm:max-w-xs"
+          >
+            <MapPin className="w-4 h-4 text-[#6C5CE7] shrink-0" />
+            <span className="truncate">{locationLabel}</span>
+          </button>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleMute}
+              title={muted ? 'Unmute notification sounds' : 'Mute notification sounds'}
+              aria-label={muted ? 'Unmute notification sounds' : 'Mute notification sounds'}
+              className="w-10 h-10 rounded-full bg-[#F6F4FF] border border-[#6C5CE7]/15 flex items-center justify-center text-[#6C5CE7] hover:bg-[#ECE8FF] transition"
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <Link
+              href="/notifications"
+              className="relative w-10 h-10 rounded-full bg-[#F6F4FF] border border-[#6C5CE7]/15 flex items-center justify-center text-[#171525] hover:bg-[#ECE8FF]"
+              title="Notifications"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#6C5CE7] text-white text-[10px] font-extrabold flex items-center justify-center">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/matches"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white text-xs font-bold text-[#6C5CE7] shadow-sm border border-[#6C5CE7]/15 hover:bg-[#6C5CE7]/5"
+            >
+              <Heart className="w-3.5 h-3.5 fill-[#6C5CE7]" />
+              Matches
+            </Link>
+            <Link
+              href="/communities"
+              className="lg:hidden w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-[#6C5CE7]"
+              title="Communities"
+            >
+              <Users className="w-5 h-5" />
+            </Link>
+            <Link href="/profile" className="relative">
+              <img
+                src={
+                  user?.profile?.avatarUrl ||
+                  'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=200&auto=format&fit=crop&q=80'
+                }
+                alt="Profile"
+                className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
+              />
+              <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white" />
+            </Link>
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 pb-28 lg:pb-10 max-w-6xl w-full mx-auto">
+          {children}
+        </main>
+      </div>
+
+      {/* Live In-App Notification Toast */}
+      {toast && (
+        <div className="fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-[#6C5CE7]/25 shadow-xl p-4 flex items-start gap-3">
+          <div className="w-9 h-9 rounded-full bg-[#ECE8FF] text-[#6C5CE7] flex items-center justify-center shrink-0">
+            <Bell className="w-4 h-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-extrabold text-[#171525] truncate">{toast.title}</p>
+            <p className="text-xs text-[#65607C] mt-0.5 line-clamp-2">{toast.body}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-[#65607C] hover:text-[#171525]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Floating Dark Pill Bottom Nav (Reference 1 aesthetic) */}
+      <nav className="lg:hidden fixed bottom-4 inset-x-4 z-40 max-w-md mx-auto">
+        <div className="bg-[#13111C] rounded-full p-2 shadow-2xl shadow-[#13111C]/30 flex items-center justify-between">
+          {mobilePillNav.map((item) => {
+            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  'flex items-center justify-center w-12 h-12 rounded-full transition-all',
+                  active ? 'bg-white text-[#13111C] shadow-md scale-105' : 'text-white/75 hover:text-white',
+                )}
+                aria-label={item.label}
+              >
+                <Icon className="w-5 h-5" />
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
