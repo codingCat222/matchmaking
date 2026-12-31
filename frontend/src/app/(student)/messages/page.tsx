@@ -5,18 +5,20 @@ import {
   Building2,
   Check,
   CheckCheck,
+  ChevronLeft,
   GraduationCap,
   MessageCircle,
   Phone,
   PhoneMissed,
   PhoneOutgoing,
+  Search,
   Send,
   ShieldCheck,
   Video,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActiveCallSession, VideoCallModal } from '@/components/chat/video-call-modal';
 import { apiRequest } from '@/lib/api-client';
 import { getStoredUser } from '@/lib/auth';
@@ -27,6 +29,7 @@ import { cn } from '@/lib/utils';
 interface Conversation {
   id: string;
   type: string;
+  updatedAt?: string;
   participants: {
     user: {
       id: string;
@@ -35,7 +38,7 @@ interface Conversation {
       profile?: { avatarUrl?: string | null };
     };
   }[];
-  messages: { content: string | null; createdAt: string }[];
+  messages: { content: string | null; createdAt: string; senderId?: string }[];
 }
 
 interface ChatMessage {
@@ -84,6 +87,13 @@ function formatCallDuration(total: number) {
   return `${mins}:${secs}`;
 }
 
+function formatTime(iso?: string) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 function formatPreviewText(content: string | null | undefined) {
   const parsed = parseCallMessage(content ?? null);
   if (parsed) {
@@ -96,6 +106,9 @@ export default function MessagesPage() {
   const me = getStoredUser();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [mobileShowThread, setMobileShowThread] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterTab, setFilterTab] = useState<'ALL' | 'MATCH' | 'CONNECTION'>('ALL');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState('');
   const [callSession, setCallSession] = useState<ActiveCallSession | null>(null);
@@ -106,7 +119,7 @@ export default function MessagesPage() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, activeId]);
+  }, [messages.length, activeId, mobileShowThread]);
 
   useEffect(() => {
     const requestedId =
@@ -119,6 +132,7 @@ export default function MessagesPage() {
         setConversations(list ?? []);
         if (requestedId && list?.some((c) => c.id === requestedId)) {
           setActiveId(requestedId);
+          setMobileShowThread(true);
         } else if (list?.[0]) {
           setActiveId(list[0].id);
         }
@@ -126,7 +140,6 @@ export default function MessagesPage() {
       .catch(() => {});
   }, []);
 
-  // Join active conversation room & listen for real-time messages + incoming video/voice calls
   useEffect(() => {
     if (!activeId) return;
     apiRequest<ChatMessage[]>(`/chat/conversations/${activeId}/messages`)
@@ -142,7 +155,6 @@ export default function MessagesPage() {
       }
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
-        // Replace matching optimistic pending message if from self
         const pendingIdx = prev.findIndex(
           (m) => m.pending && m.senderId === msg.senderId && m.content === msg.content,
         );
@@ -185,6 +197,21 @@ export default function MessagesPage() {
     };
   }, [activeId, me?.id]);
 
+  const filteredConversations = useMemo(() => {
+    return conversations.filter((c) => {
+      if (filterTab !== 'ALL' && c.type !== filterTab) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const other =
+          c.participants.find((p) => p.user.id !== me?.id)?.user ?? c.participants[0]?.user;
+        const nameMatch = (other?.fullName ?? '').toLowerCase().includes(q);
+        const msgMatch = (c.messages[0]?.content ?? '').toLowerCase().includes(q);
+        return nameMatch || msgMatch;
+      }
+      return true;
+    });
+  }, [conversations, filterTab, searchQuery, me?.id]);
+
   const activeConversation = conversations.find((c) => c.id === activeId);
   const activePeer =
     activeConversation?.participants.find((p) => p.user.id !== me?.id)?.user ??
@@ -202,12 +229,11 @@ export default function MessagesPage() {
       sender: { id: me.id, fullName: me.fullName },
     };
 
-    // Instant 0ms optimistic render
     setMessages((prev) => [...prev, optimistic]);
     setConversations((prev) =>
       prev.map((c) =>
         c.id === activeId
-          ? { ...c, messages: [{ content, createdAt: optimistic.createdAt }] }
+          ? { ...c, messages: [{ content, createdAt: optimistic.createdAt, senderId: me.id }] }
           : c,
       ),
     );
@@ -239,7 +265,6 @@ export default function MessagesPage() {
   const startCall = (callType: 'video' | 'audio') => {
     if (!activeId || !activePeer || !me) return;
     setProfilePopup(null);
-    // Log a clear call-started sign right inside the chat timeline!
     sendMessageInstant(
       `${CALL_PREFIX}${callType}|Started ${callType === 'video' ? 'video' : 'voice'} call|started`,
     );
@@ -283,103 +308,197 @@ export default function MessagesPage() {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <h1 className="text-2xl sm:text-3xl font-extrabold text-[#171525]">Messages</h1>
+  const selectConversation = (id: string) => {
+    setActiveId(id);
+    setMobileShowThread(true);
+  };
 
-      <div className="grid lg:grid-cols-3 gap-4 min-h-[560px]">
-        {/* Conversations List */}
-        <div className="bg-white rounded-[28px] p-4 shadow-sm border border-[#6C5CE7]/15 space-y-2">
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[#65607C] px-2 pb-1">
-            Conversations
-          </p>
-          {conversations.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#65607C]">
-              Match or connect with a student to unlock private messaging and video calls.
+  return (
+    <div className="w-full max-w-full overflow-hidden">
+      <div className="grid lg:grid-cols-12 gap-4 min-h-[72vh]">
+        {/* LEFT PANE: WhatsApp-style Chats List (Full-screen on mobile until a chat is tapped) */}
+        <section
+          className={cn(
+            'lg:col-span-4 bg-white lg:rounded-[28px] lg:border lg:border-[#6C5CE7]/15 lg:p-4 flex flex-col min-w-0',
+            mobileShowThread ? 'hidden lg:flex' : 'flex',
+          )}
+        >
+          <div className="space-y-3 pb-3">
+            <div className="flex items-center justify-between">
+              <h1 className="text-3xl font-extrabold tracking-tight text-[#171525]">Chats</h1>
+              <Link
+                href="/discover"
+                className="w-9 h-9 rounded-full bg-[#6C5CE7] text-white flex items-center justify-center text-lg font-bold hover:bg-[#5848D6]"
+                title="Start new chat"
+              >
+                +
+              </Link>
             </div>
-          ) : (
-            conversations.map((c) => {
-              const other =
-                c.participants.find((p) => p.user.id !== me?.id)?.user ?? c.participants[0]?.user;
-              const active = c.id === activeId;
-              return (
+
+            {/* WhatsApp-style Search Pill */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#65607C] absolute left-4 top-1/2 -translate-y-1/2" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search chats..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#F6F4FF] text-sm text-[#171525] placeholder:text-[#65607C] focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]/40"
+              />
+            </div>
+
+            {/* Filter Chips like WhatsApp (All, Matches, Connections) */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              {[
+                { id: 'ALL' as const, label: 'All' },
+                { id: 'MATCH' as const, label: 'Matches' },
+                { id: 'CONNECTION' as const, label: 'Connections' },
+              ].map((t) => (
                 <button
-                  key={c.id}
-                  onClick={() => setActiveId(c.id)}
+                  key={t.id}
+                  type="button"
+                  onClick={() => setFilterTab(t.id)}
                   className={cn(
-                    'w-full flex items-center gap-3 p-3 rounded-2xl text-left transition',
-                    active ? 'bg-[#ECE8FF]' : 'hover:bg-[#F6F4FF]',
+                    'px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition',
+                    filterTab === t.id
+                      ? 'bg-[#6C5CE7] text-white'
+                      : 'bg-[#F6F4FF] text-[#65607C] hover:bg-[#ECE8FF]',
                   )}
                 >
-                  <img
-                    src={
-                      other?.profile?.avatarUrl ||
-                      'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=200&auto=format&fit=crop&q=80'
-                    }
-                    alt={other?.fullName ?? 'Student'}
-                    className="w-11 h-11 rounded-full object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-[#171525] truncate">
-                      {other?.fullName ?? 'Conversation'}
-                    </p>
-                    <p className="text-xs text-[#65607C] truncate">
-                      {formatPreviewText(c.messages[0]?.content)}
-                    </p>
-                  </div>
+                  {t.label}
                 </button>
-              );
-            })
-          )}
-        </div>
-
-        {/* Active Thread */}
-        <div className="lg:col-span-2 bg-white rounded-[28px] p-5 shadow-sm border border-[#6C5CE7]/15 flex flex-col justify-between">
-          {!activeId ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center text-[#65607C] gap-2">
-              <MessageCircle className="w-10 h-10 text-[#6C5CE7]/40" />
-              <p className="text-sm font-bold text-[#171525]">Select a conversation</p>
+              ))}
             </div>
-          ) : (
-            <>
-              {/* Chat Header — clicking profile opens WhatsApp-style Profile Popup */}
-              {activePeer && (
-                <div className="pb-3 mb-3 border-b border-[#ECE8FF] flex items-center justify-between gap-3">
+          </div>
+
+          {/* Conversation Rows */}
+          <div className="flex-1 divide-y divide-[#F2EFFC] overflow-y-auto min-w-0">
+            {filteredConversations.length === 0 ? (
+              <div className="py-12 text-center text-xs text-[#65607C] space-y-2">
+                <MessageCircle className="w-8 h-8 text-[#6C5CE7]/40 mx-auto" />
+                <p>No chats yet. Match or connect with a student to start chatting!</p>
+              </div>
+            ) : (
+              filteredConversations.map((c) => {
+                const other =
+                  c.participants.find((p) => p.user.id !== me?.id)?.user ?? c.participants[0]?.user;
+                const active = c.id === activeId;
+                const lastMsg = c.messages[0];
+                const initial = (other?.fullName?.[0] ?? 'S').toUpperCase();
+
+                return (
                   <button
+                    key={c.id}
                     type="button"
-                    onClick={() => openWhatsAppProfilePopup(activePeer.id)}
-                    className="flex items-center gap-3 min-w-0 group text-left"
+                    onClick={() => selectConversation(c.id)}
+                    className={cn(
+                      'w-full flex items-center gap-3 py-3.5 px-2.5 text-left transition rounded-2xl min-w-0',
+                      active ? 'lg:bg-[#ECE8FF]' : 'hover:bg-[#F6F4FF]',
+                    )}
                   >
                     <div className="relative shrink-0">
-                      <img
-                        src={
-                          activePeer.profile?.avatarUrl ||
-                          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=200&auto=format&fit=crop&q=80'
-                        }
-                        alt={activePeer.fullName}
-                        className="w-10 h-10 rounded-full object-cover ring-2 ring-[#ECE8FF] group-hover:ring-[#6C5CE7] transition"
-                      />
-                      {activePeer.isOnline && (
-                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                      {other?.profile?.avatarUrl ? (
+                        <img
+                          src={other.profile.avatarUrl}
+                          alt={other.fullName}
+                          className="w-13 h-13 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-13 h-13 rounded-full bg-[#ECE8FF] text-[#6C5CE7] font-extrabold text-base flex items-center justify-center">
+                          {initial}
+                        </div>
+                      )}
+                      {other?.isOnline && (
+                        <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-white" />
                       )}
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-[#171525] group-hover:text-[#6C5CE7] truncate">
-                        {activePeer.fullName}
-                      </p>
-                      <p className="text-[11px] font-semibold text-[#65607C]">
-                        {loadingProfile ? 'Loading profile...' : 'Tap to view profile'}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[15px] font-extrabold text-[#171525] truncate">
+                          {other?.fullName ?? 'Student'}
+                        </p>
+                        <span className="text-[11px] font-semibold text-[#65607C] shrink-0">
+                          {formatTime(lastMsg?.createdAt ?? c.updatedAt)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#65607C] truncate mt-0.5 flex items-center gap-1">
+                        <CheckCheck className="w-3.5 h-3.5 text-[#6C5CE7] shrink-0" />
+                        <span className="truncate">{formatPreviewText(lastMsg?.content)}</span>
                       </p>
                     </div>
                   </button>
+                );
+              })
+            )}
+          </div>
+        </section>
 
-                  <div className="flex items-center gap-2">
+        {/* RIGHT PANE: WhatsApp-style Full Chat Thread */}
+        <section
+          className={cn(
+            'lg:col-span-8 bg-white rounded-[28px] border border-[#6C5CE7]/15 flex flex-col justify-between overflow-hidden min-w-0 h-[72vh] lg:h-[76vh]',
+            mobileShowThread ? 'flex' : 'hidden lg:flex',
+          )}
+        >
+          {!activeId ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center text-[#65607C] gap-2 p-6">
+              <MessageCircle className="w-10 h-10 text-[#6C5CE7]/40" />
+              <p className="text-sm font-bold text-[#171525]">Select a chat to start messaging</p>
+            </div>
+          ) : (
+            <>
+              {/* Chat Header */}
+              {activePeer && (
+                <div className="px-3 sm:px-5 py-3 border-b border-[#ECE8FF] flex items-center justify-between gap-2 bg-white">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setMobileShowThread(false)}
+                      aria-label="Back to chats"
+                      className="lg:hidden w-9 h-9 rounded-full bg-[#F6F4FF] text-[#171525] flex items-center justify-center shrink-0"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openWhatsAppProfilePopup(activePeer.id)}
+                      className="flex items-center gap-2.5 min-w-0 group text-left"
+                    >
+                      <div className="relative shrink-0">
+                        {activePeer.profile?.avatarUrl ? (
+                          <img
+                            src={activePeer.profile.avatarUrl}
+                            alt={activePeer.fullName}
+                            className="w-10 h-10 rounded-full object-cover ring-2 ring-[#ECE8FF]"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-full bg-[#ECE8FF] text-[#6C5CE7] font-extrabold text-sm flex items-center justify-center">
+                            {(activePeer.fullName?.[0] ?? 'S').toUpperCase()}
+                          </div>
+                        )}
+                        {activePeer.isOnline && (
+                          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold text-[#171525] group-hover:text-[#6C5CE7] truncate">
+                          {activePeer.fullName}
+                        </p>
+                        <p className="text-[11px] font-semibold text-[#65607C] truncate">
+                          {loadingProfile ? 'Loading profile...' : 'Tap for profile info'}
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => startCall('audio')}
                       title="Voice Call"
                       aria-label="Start voice call"
-                      className="w-10 h-10 rounded-full bg-[#F6F4FF] text-[#6C5CE7] hover:bg-[#ECE8FF] flex items-center justify-center transition"
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#F6F4FF] text-[#6C5CE7] hover:bg-[#ECE8FF] flex items-center justify-center transition"
                     >
                       <Phone className="w-4 h-4" />
                     </button>
@@ -388,7 +507,7 @@ export default function MessagesPage() {
                       onClick={() => startCall('video')}
                       title="Video Call"
                       aria-label="Start video call"
-                      className="w-10 h-10 rounded-full bg-[#6C5CE7] text-white hover:bg-[#5848D6] flex items-center justify-center transition"
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#6C5CE7] text-white hover:bg-[#5848D6] flex items-center justify-center transition"
                     >
                       <Video className="w-4 h-4" />
                     </button>
@@ -396,11 +515,11 @@ export default function MessagesPage() {
                 </div>
               )}
 
-              {/* Messages & Call Log Bubbles */}
-              <div className="flex-1 space-y-3 overflow-y-auto max-h-[390px] pr-1">
+              {/* Messages List — Properly wrapped, zero horizontal overflow */}
+              <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-2.5 bg-[#FAF9FF]">
                 {messages.length === 0 ? (
                   <p className="text-center text-xs text-[#65607C] py-12">
-                    No messages yet. Start the conversation or tap the video icon to call!
+                    No messages yet. Say hello or tap the video icon to call!
                   </p>
                 ) : (
                   messages.map((m) => {
@@ -415,10 +534,10 @@ export default function MessagesPage() {
                           key={m.id}
                           className={cn('flex', isMine ? 'justify-end' : 'justify-start')}
                         >
-                          <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#F6F4FF] border border-[#6C5CE7]/20 text-xs">
+                          <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-white border border-[#6C5CE7]/20 text-xs max-w-[85%]">
                             <div
                               className={cn(
-                                'w-8 h-8 rounded-full flex items-center justify-center',
+                                'w-8 h-8 rounded-full flex items-center justify-center shrink-0',
                                 isMissed
                                   ? 'bg-rose-100 text-rose-600'
                                   : 'bg-[#6C5CE7] text-white',
@@ -432,11 +551,11 @@ export default function MessagesPage() {
                                 <PhoneOutgoing className="w-4 h-4" />
                               )}
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <p className="font-extrabold text-[#171525]">
                                 {callInfo.callType === 'video' ? 'Video Call' : 'Voice Call'}
                               </p>
-                              <p className="text-[11px] font-semibold text-[#65607C]">
+                              <p className="text-[11px] font-semibold text-[#65607C] break-words">
                                 {isMine ? 'You · ' : `${m.sender.fullName.split(' ')[0]} · `}
                                 {callInfo.label}
                               </p>
@@ -453,22 +572,29 @@ export default function MessagesPage() {
                       >
                         <div
                           className={cn(
-                            'max-w-[75%] px-4 py-2.5 rounded-2xl text-sm flex items-end gap-2',
+                            'max-w-[82%] px-3.5 py-2.5 rounded-2xl text-sm break-words',
                             isMine
                               ? 'bg-[#6C5CE7] text-white rounded-br-sm'
-                              : 'bg-[#F3F0FF] text-[#171525] rounded-bl-sm',
+                              : 'bg-white border border-[#6C5CE7]/15 text-[#171525] rounded-bl-sm',
                           )}
                         >
-                          <span>{m.content}</span>
-                          {isMine && (
-                            <span className="shrink-0 opacity-80">
-                              {m.pending ? (
-                                <Check className="w-3.5 h-3.5" />
+                          <p className="whitespace-pre-wrap break-words leading-relaxed">
+                            {m.content}
+                          </p>
+                          <div
+                            className={cn(
+                              'flex items-center justify-end gap-1 mt-1 text-[10px]',
+                              isMine ? 'text-white/75' : 'text-[#65607C]',
+                            )}
+                          >
+                            <span>{formatTime(m.createdAt)}</span>
+                            {isMine &&
+                              (m.pending ? (
+                                <Check className="w-3 h-3" />
                               ) : (
-                                <CheckCheck className="w-3.5 h-3.5" />
-                              )}
-                            </span>
-                          )}
+                                <CheckCheck className="w-3 h-3" />
+                              ))}
+                          </div>
                         </div>
                       </div>
                     );
@@ -477,23 +603,27 @@ export default function MessagesPage() {
                 <div ref={bottomRef} />
               </div>
 
-              <form onSubmit={handleSend} className="mt-4 flex items-center gap-2.5">
+              {/* Message Composer */}
+              <form
+                onSubmit={handleSend}
+                className="p-3 border-t border-[#ECE8FF] bg-white flex items-center gap-2"
+              >
                 <input
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  placeholder="Write a message..."
-                  className="flex-1 bg-[#F6F4FF] rounded-full px-5 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]"
+                  placeholder="Message..."
+                  className="flex-1 min-w-0 bg-[#F6F4FF] rounded-full px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]"
                 />
                 <button
                   type="submit"
-                  className="w-11 h-11 rounded-full bg-[#6C5CE7] text-white flex items-center justify-center hover:bg-[#5848D6]"
+                  className="w-10 h-10 rounded-full bg-[#6C5CE7] text-white flex items-center justify-center shrink-0 hover:bg-[#5848D6]"
                 >
                   <Send className="w-4 h-4" />
                 </button>
               </form>
             </>
           )}
-        </div>
+        </section>
       </div>
 
       {/* WhatsApp-Style Student Profile Popup Modal */}
@@ -515,15 +645,18 @@ export default function MessagesPage() {
               <X className="w-4 h-4" />
             </button>
 
-            <div className="relative h-64 bg-[#F6F4FF]">
-              <img
-                src={
-                  profilePopup.profile?.avatarUrl ||
-                  'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=600&auto=format&fit=crop&q=80'
-                }
-                alt={profilePopup.fullName}
-                className="w-full h-full object-cover"
-              />
+            <div className="relative h-60 bg-[#ECE8FF] flex items-center justify-center">
+              {profilePopup.profile?.avatarUrl ? (
+                <img
+                  src={profilePopup.profile.avatarUrl}
+                  alt={profilePopup.fullName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-24 h-24 rounded-full bg-[#6C5CE7] text-white font-extrabold text-4xl flex items-center justify-center">
+                  {(profilePopup.fullName?.[0] ?? 'S').toUpperCase()}
+                </div>
+              )}
               <div className="absolute inset-x-0 bottom-0 p-5 bg-black/55 text-white">
                 <h2 className="text-xl font-extrabold flex items-center gap-1.5">
                   {profilePopup.fullName}
@@ -539,7 +672,6 @@ export default function MessagesPage() {
             </div>
 
             <div className="p-5 space-y-4">
-              {/* Quick Call Actions like WhatsApp */}
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -557,7 +689,6 @@ export default function MessagesPage() {
                 </button>
               </div>
 
-              {/* Academic Info */}
               <div className="grid grid-cols-2 gap-2.5 text-left">
                 <div className="rounded-2xl bg-[#F6F4FF] p-3">
                   <p className="text-[10px] font-bold uppercase text-[#65607C] flex items-center gap-1">
@@ -605,22 +736,6 @@ export default function MessagesPage() {
                         className="px-3 py-1 rounded-full bg-[#ECE8FF] text-[#6C5CE7] text-[11px] font-bold"
                       >
                         {ui.interest.name}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {profilePopup.profile?.skills && profilePopup.profile.skills.length > 0 && (
-                <div>
-                  <p className="text-xs font-extrabold text-[#171525] mb-1.5">Skills</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {profilePopup.profile.skills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="px-3 py-1 rounded-full bg-[#F6F4FF] text-[#171525] text-[11px] font-semibold"
-                      >
-                        {skill}
                       </span>
                     ))}
                   </div>

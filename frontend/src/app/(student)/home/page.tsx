@@ -537,16 +537,19 @@ export default function HomePage() {
                 <Link
                   key={s.userId}
                   href={`/students/${s.userId}`}
-                  className="relative h-36 rounded-2xl overflow-hidden group"
+                  className="relative h-36 rounded-2xl overflow-hidden group bg-[#ECE8FF] flex items-center justify-center"
                 >
-                  <img
-                    src={
-                      s.avatarUrl ||
-                      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&auto=format&fit=crop&q=80'
-                    }
-                    alt={s.fullName}
-                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                  />
+                  {s.avatarUrl ? (
+                    <img
+                      src={s.avatarUrl}
+                      alt={s.fullName}
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    />
+                  ) : (
+                    <div className="w-14 h-14 rounded-full bg-[#6C5CE7] text-white font-extrabold text-xl flex items-center justify-center -mt-6">
+                      {(s.fullName?.[0] ?? 'S').toUpperCase()}
+                    </div>
+                  )}
                   <div className="absolute inset-x-0 bottom-0 p-2.5 bg-black/55 text-white">
                     <p className="text-xs font-bold truncate">
                       {s.fullName.split(' ')[0]}, {s.age ?? 20}
