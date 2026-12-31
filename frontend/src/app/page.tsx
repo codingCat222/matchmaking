@@ -1,4 +1,4 @@
-import { BookOpen, Heart, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { BookOpen, GraduationCap, Heart, ShieldCheck, Users } from 'lucide-react';
 import Link from 'next/link';
 import { UniLinkLogo } from '@/components/shared/unilink-logo';
 
@@ -31,7 +31,7 @@ export default function LandingPage() {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-14 lg:py-20 grid lg:grid-cols-2 gap-10 lg:gap-12 items-center">
         <div className="space-y-5 sm:space-y-6">
           <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F6F4FF] border border-[#6C5CE7]/15 text-[11px] sm:text-xs font-bold text-[#6C5CE7]">
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <GraduationCap className="w-4 h-4 shrink-0" />
             Built for Osun State University (UNIOSUN)
           </span>
 

@@ -7,11 +7,11 @@ import {
   Compass,
   Heart,
   Home,
+  Layers,
   LogOut,
   MapPin,
   MessageCircle,
   Shield,
-  Sparkles,
   User,
   Users,
   Volume2,
@@ -41,7 +41,7 @@ import { cn } from '@/lib/utils';
 const desktopNav = [
   { href: '/home', label: 'Home', icon: Home },
   { href: '/discover', label: 'Discover', icon: Compass },
-  { href: '/matchmaking', label: 'Match', icon: Sparkles },
+  { href: '/matchmaking', label: 'Match', icon: Layers },
   { href: '/matches', label: 'My Matches', icon: Heart },
   { href: '/messages', label: 'Messages', icon: MessageCircle },
   { href: '/library', label: 'Library', icon: BookOpen },
@@ -52,7 +52,7 @@ const desktopNav = [
 const mobilePillNav = [
   { href: '/home', label: 'Home', icon: Home },
   { href: '/discover', label: 'Discover', icon: Compass },
-  { href: '/matchmaking', label: 'Match', icon: Sparkles },
+  { href: '/matchmaking', label: 'Match', icon: Layers },
   { href: '/messages', label: 'Messages', icon: MessageCircle },
   { href: '/library', label: 'Library', icon: BookOpen },
 ];

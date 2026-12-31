@@ -1,6 +1,6 @@
 'use client';
 
-import { Heart, MessageCircle, Plus, Send, ShieldCheck, Sparkles, ThumbsUp, UserPlus, X } from 'lucide-react';
+import { Flame, Heart, MessageCircle, Plus, Send, ShieldCheck, ThumbsUp, UserPlus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -497,7 +497,7 @@ export default function HomePage() {
         <div className="space-y-5">
           <div className="rounded-[28px] p-6 bg-[#6C5CE7] text-white shadow-sm space-y-4">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-xs font-bold">
-              <Sparkles className="w-3.5 h-3.5" /> Daily Matchmaking
+              <Flame className="w-3.5 h-3.5" /> Daily Matchmaking
             </div>
             <h2 className="text-xl font-extrabold leading-snug">
               Discover your highest-compatibility UNIOSUN matches
@@ -512,8 +512,8 @@ export default function HomePage() {
                 disabled={loadingAiMatch}
                 className="inline-flex items-center justify-center gap-2 w-full py-3 rounded-full bg-white text-[#6C5CE7] font-extrabold text-xs shadow-sm hover:bg-[#F6F4FF] transition disabled:opacity-60"
               >
-                <Sparkles className="w-4 h-4" />
-                {loadingAiMatch ? 'AI Finding Match...' : 'AI Instant Match'}
+                <Flame className="w-4 h-4" />
+                {loadingAiMatch ? 'Finding Match...' : 'Instant Smart Match'}
               </button>
               <Link
                 href={`/matchmaking?mode=${mode}`}
@@ -579,7 +579,7 @@ export default function HomePage() {
 
             <div className="space-y-1 pt-1">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ECE8FF] text-[#6C5CE7] text-xs font-extrabold">
-                <Sparkles className="w-3.5 h-3.5" /> {welcomeMatch.compatibilityScore}% AI Match
+                <Flame className="w-3.5 h-3.5" /> {welcomeMatch.compatibilityScore}% Top Match
               </span>
               <h2 className="text-2xl font-extrabold text-[#171525]">
                 UniLink AI <span className="text-[#6C5CE7]">Matched You!</span>

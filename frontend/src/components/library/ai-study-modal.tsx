@@ -2,11 +2,11 @@
 
 import {
   BookOpen,
+  BrainCircuit,
   Download,
   GitBranch,
   MessageCircle,
   Send,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -130,7 +130,7 @@ export function AiStudyModal({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ECE8FF] text-[#6C5CE7] text-xs font-extrabold">
-                <Sparkles className="w-3.5 h-3.5" /> AI Study Studio · {data.courseCode}
+                <BrainCircuit className="w-3.5 h-3.5" /> Study Studio · {data.courseCode}
               </span>
               <h2 className="text-base sm:text-lg font-extrabold text-[#171525] mt-1.5 truncate">
                 {data.title}

@@ -8,7 +8,6 @@ import {
   Heart,
   MessageCircle,
   ShieldCheck,
-  Sparkles,
   UserPlus,
 } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
@@ -253,7 +252,7 @@ export default function StudentPublicProfilePage() {
           {student.profile?.idealPartner && (
             <div>
               <h2 className="text-sm font-extrabold text-[#171525] flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-[#6C5CE7]" /> Looking For
+                <Heart className="w-4 h-4 text-[#6C5CE7]" /> Looking For
               </h2>
               <p className="text-sm text-[#65607C] mt-1 leading-relaxed">
                 {student.profile.idealPartner}

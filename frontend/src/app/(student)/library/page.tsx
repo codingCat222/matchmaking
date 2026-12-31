@@ -3,12 +3,12 @@
 import {
   Bookmark,
   BookOpen,
+  BrainCircuit,
   Download,
   ExternalLink,
   Eye,
   FileText,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -243,8 +243,8 @@ export default function LibraryPage() {
                   className="py-2.5 px-3 rounded-full bg-[#ECE8FF] text-[#6C5CE7] text-xs font-bold hover:bg-[#dfd8ff] transition inline-flex items-center justify-center gap-1 disabled:opacity-60"
                   title="AI Summary"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {summarizingId === m.id ? '...' : 'AI'}
+                  <BrainCircuit className="w-3.5 h-3.5" />
+                  {summarizingId === m.id ? '...' : 'Study AI'}
                 </button>
                 <a
                   href={getDownloadUrl(m.fileUrl)}
@@ -301,8 +301,8 @@ export default function LibraryPage() {
                   onClick={() => handleSummarize(readerMaterial)}
                   className="px-3.5 py-2 rounded-full bg-[#ECE8FF] text-[#6C5CE7] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#dfd8ff] disabled:opacity-60"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {summarizingId === readerMaterial.id ? 'Summarizing...' : 'AI Summary'}
+                  <BrainCircuit className="w-3.5 h-3.5" />
+                  {summarizingId === readerMaterial.id ? 'Summarizing...' : 'Study AI'}
                 </button>
                 <a
                   href={getDownloadUrl(readerMaterial.fileUrl)}

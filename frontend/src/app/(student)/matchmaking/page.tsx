@@ -2,11 +2,11 @@
 
 import {
   Briefcase,
+  Flame,
   Heart,
   MapPin,
   MessageCircle,
   ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -124,7 +124,7 @@ export default function MatchmakingPage() {
       ) : !current ? (
         <div className="bg-white rounded-[34px] p-10 text-center shadow-sm space-y-4">
           <div className="w-16 h-16 rounded-full bg-[#ECE8FF] text-[#6C5CE7] mx-auto flex items-center justify-center">
-            <Sparkles className="w-8 h-8" />
+            <Flame className="w-8 h-8" />
           </div>
           <h2 className="text-xl font-extrabold text-[#171525]">You&apos;re all caught up!</h2>
           <p className="text-sm text-[#65607C]">
