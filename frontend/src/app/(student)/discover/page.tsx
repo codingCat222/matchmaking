@@ -123,7 +123,7 @@ export default function DiscoverPage() {
             </button>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
           {INTEREST_CHIPS.map((chip) => {
             const active = interest === chip;
             return (
@@ -131,7 +131,7 @@ export default function DiscoverPage() {
                 key={chip}
                 onClick={() => setInterest(active ? '' : chip)}
                 className={cn(
-                  'px-4 py-2 rounded-full text-xs font-bold transition border',
+                  'px-4 py-2 rounded-full text-xs font-bold transition border shrink-0 whitespace-nowrap',
                   active
                     ? 'bg-[#6C5CE7] text-white border-[#6C5CE7] shadow-md shadow-[#6C5CE7]/25'
                     : 'bg-white text-[#171525] border-[#6C5CE7]/15 hover:border-[#6C5CE7]',
