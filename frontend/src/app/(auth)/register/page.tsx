@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -37,6 +37,7 @@ export default function RegisterPage() {
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     apiRequest<University[]>('/universities', { skipAuth: true })
@@ -141,15 +142,25 @@ export default function RegisterPage() {
 
           <div>
             <label className="block text-xs font-bold text-[#65607C] mb-1">Password</label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              className="w-full px-4 py-3 rounded-2xl bg-[#F6F4FF] border border-[#6C5CE7]/15 text-sm"
-              placeholder="Min. 8 characters"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                className="w-full px-4 py-3 pr-11 rounded-2xl bg-[#F6F4FF] border border-[#6C5CE7]/15 text-sm"
+                placeholder="Min. 8 characters"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#65607C] hover:text-[#6C5CE7]"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           <div>
@@ -246,13 +257,15 @@ export default function RegisterPage() {
 
           <div className="sm:col-span-2">
             <label className="block text-xs font-bold text-[#65607C] mb-1">
-              Matriculation Number (Optional)
+              UNIOSUN Matriculation Number <span className="text-[#6C5CE7]">*</span>
             </label>
             <input
+              required
+              minLength={4}
               value={form.matricNumber}
               onChange={(e) => setForm({ ...form, matricNumber: e.target.value })}
               className="w-full px-4 py-3 rounded-2xl bg-[#F6F4FF] border border-[#6C5CE7]/15 text-sm"
-              placeholder="UNI/2025/SEN/0001"
+              placeholder="e.g. UNI/2025/SEN/0001"
             />
           </div>
 

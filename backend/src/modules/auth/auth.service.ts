@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { AccountStatus, RelationshipIntention, UserRole } from '@prisma/client';
+import { AccountStatus, Gender, RelationshipIntention, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { calculateAge } from '../../common/utils/age.util';
@@ -78,6 +78,12 @@ export class AuthService {
           create: {
             isEnabled: age >= 18,
             intention,
+            preferredGenders:
+              dto.gender === Gender.MALE
+                ? [Gender.FEMALE]
+                : dto.gender === Gender.FEMALE
+                  ? [Gender.MALE]
+                  : [],
             minAge: Math.max(18, age - 3),
             maxAge: Math.min(35, age + 4),
           },

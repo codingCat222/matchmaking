@@ -51,11 +51,11 @@ export class RegisterDto {
   @IsString()
   academicLevelId: string;
 
-  @ApiPropertyOptional({ example: 'UNI/2025/SEN/0123' })
-  @IsOptional()
+  @ApiProperty({ example: 'UNI/2025/SEN/0123' })
   @IsString()
+  @MinLength(4, { message: 'Valid UNIOSUN matriculation number is required' })
   @MaxLength(40)
-  matricNumber?: string;
+  matricNumber: string;
 
   @ApiPropertyOptional({ enum: RelationshipIntention, default: RelationshipIntention.FRIENDSHIP })
   @IsOptional()

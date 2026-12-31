@@ -3,8 +3,8 @@ services:
     name: unilink-backend
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build:shared && npm run prisma:generate --workspace=backend && npm run build:backend
-    startCommand: node backend/dist/main.js
+    buildCommand: npm install --include=dev && npm run build:shared && npm run prisma:generate --workspace=backend && npm run build:backend
+    startCommand: node backend/dist/src/main.js
     envVars:
       - key: NODE_ENV
         value: production

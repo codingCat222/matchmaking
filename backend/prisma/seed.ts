@@ -15,7 +15,7 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Seeding UniLink database for Osun State University (UNIOSUN)...');
 
-  // 1. Platform Settings (configurable matchmaking weights per SRS 6.3)
+  // Platform Settings
   await prisma.platformSetting.upsert({
     where: { key: 'matchmaking_weights' },
     update: {},
@@ -32,7 +32,7 @@ async function main() {
     },
   });
 
-  // 2. University: Osun State University (UNIOSUN)
+  //  University: Osun State University (UNIOSUN)
   const uniosun = await prisma.university.upsert({
     where: { shortName: 'UNIOSUN' },
     update: {},
@@ -46,7 +46,7 @@ async function main() {
     },
   });
 
-  // 3. Academic Levels
+  // Academic Levels
   const levelNumbers = [100, 200, 300, 400, 500];
   const levels: Record<number, { id: string; levelNumber: number; label: string }> = {};
   for (const num of levelNumbers) {

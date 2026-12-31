@@ -73,7 +73,14 @@ export class MatchingEngineService {
       excluded.add(m.userTwoId);
     });
 
-    const preferredGenders = me.matchPreference?.preferredGenders ?? [];
+    const preferredGenders =
+      me.matchPreference?.preferredGenders && me.matchPreference.preferredGenders.length > 0
+        ? me.matchPreference.preferredGenders
+        : me.profile.gender === 'MALE'
+          ? ['FEMALE' as const]
+          : me.profile.gender === 'FEMALE'
+            ? ['MALE' as const]
+            : [];
 
     const candidates = await this.prisma.user.findMany({
       where: {
@@ -82,7 +89,7 @@ export class MatchingEngineService {
         profile: {
           is: {
             visibility: { not: ProfileVisibility.HIDDEN },
-            ...(preferredGenders.length > 0 && activeIntention === RelationshipIntention.DATING
+            ...(preferredGenders.length > 0 && activeIntention !== RelationshipIntention.FRIENDSHIP
               ? { gender: { in: preferredGenders } }
               : {}),
           },
