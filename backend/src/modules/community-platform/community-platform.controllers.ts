@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CommunityScope, ReportTargetType, UserRole } from '@prisma/client';
 import { CurrentUser, Public, Roles } from '../../common/decorators';
 import { PrismaService } from '../../database/prisma.service';
+import { MailService } from '../mail/mail.service';
 
 @ApiTags('Study Groups')
 @Controller('study-groups')
@@ -310,7 +311,25 @@ export class ReportsController {
 @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.CONTENT_MODERATOR)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailService: MailService,
+  ) {}
+
+  @Post('send-email')
+  @ApiOperation({ summary: 'Send a Primary-inbox UniConnect email with flyer at the top' })
+  sendAnnouncementEmail(
+    @Body()
+    body: {
+      to: string;
+      recipientName?: string;
+      subject: string;
+      message: string;
+      flyerUrl?: string;
+    },
+  ) {
+    return this.mailService.sendAnnouncementEmail(body);
+  }
 
   @Get('overview')
   @ApiOperation({ summary: 'Get administrative dashboard KPI overview (SRS 13)' })

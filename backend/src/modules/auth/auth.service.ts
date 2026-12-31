@@ -11,6 +11,7 @@ import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { calculateAge } from '../../common/utils/age.util';
 import { PrismaService } from '../../database/prisma.service';
+import { MailService } from '../mail/mail.service';
 import { AiMatchmakerService } from '../matchmaking/ai-matchmaker.service';
 import { ChangePasswordDto, LoginDto, RegisterDto } from './dto/auth.dto';
 
@@ -21,6 +22,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly aiMatchmaker: AiMatchmakerService,
+    private readonly mailService: MailService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -103,6 +105,11 @@ export class AuthService {
 
     const tokens = await this.issueTokens(user.id, user.email, user.role);
     const autoMatch = await this.aiMatchmaker.generateAiMatch(user.id, intention).catch(() => null);
+
+    // Non-blocking Primary-inbox welcome email with UniConnect flyer at top
+    this.mailService
+      .sendWelcomeEmail(user.email, user.fullName, user.profile?.department?.name)
+      .catch(() => {});
 
     return {
       user: this.sanitizeUser(user),

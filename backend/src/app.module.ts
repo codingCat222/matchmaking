@@ -14,6 +14,7 @@ import { ChatModule } from './modules/chat/chat.module';
 import { CommunityPlatformModule } from './modules/community-platform/community-platform.module';
 import { ConnectionsModule } from './modules/connections/connections.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
+import { MailModule } from './modules/mail/mail.module';
 import { MatchmakingModule } from './modules/matchmaking/matchmaking.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
 import { UniversitiesModule } from './modules/universities/universities.module';
@@ -27,6 +28,7 @@ import { UsersModule } from './modules/users/users.module';
     }),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
     DatabaseModule,
+    MailModule,
     AuthModule,
     UsersModule,
     ProfilesModule,
