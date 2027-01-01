@@ -11,36 +11,39 @@ export class ChatService {
       throw new BadRequestException('Cannot start a chat with yourself');
     }
 
-    // Ensure a connection record exists
-    const existingConn = await this.prisma.connection.findFirst({
-      where: {
-        OR: [
-          { requesterId: userId, addresseeId: targetUserId },
-          { requesterId: targetUserId, addresseeId: userId },
-        ],
-      },
-    });
+    // Run connection + existing conversation lookups in parallel for speed
+    const [existingConn, existingConv] = await Promise.all([
+      this.prisma.connection.findFirst({
+        where: {
+          OR: [
+            { requesterId: userId, addresseeId: targetUserId },
+            { requesterId: targetUserId, addresseeId: userId },
+          ],
+        },
+        select: { id: true },
+      }),
+      this.prisma.conversation.findFirst({
+        where: {
+          type: { in: [ConversationType.CONNECTION, ConversationType.MATCH] },
+          AND: [
+            { participants: { some: { userId } } },
+            { participants: { some: { userId: targetUserId } } },
+          ],
+        },
+      }),
+    ]);
 
     if (!existingConn) {
-      await this.prisma.connection.create({
-        data: {
-          requesterId: userId,
-          addresseeId: targetUserId,
-          status: ConnectionStatus.ACCEPTED,
-        },
-      });
+      this.prisma.connection
+        .create({
+          data: {
+            requesterId: userId,
+            addresseeId: targetUserId,
+            status: ConnectionStatus.ACCEPTED,
+          },
+        })
+        .catch(() => {});
     }
-
-    // Reuse existing 1-on-1 conversation if one already exists
-    const existingConv = await this.prisma.conversation.findFirst({
-      where: {
-        type: { in: [ConversationType.CONNECTION, ConversationType.MATCH] },
-        AND: [
-          { participants: { some: { userId } } },
-          { participants: { some: { userId: targetUserId } } },
-        ],
-      },
-    });
 
     if (existingConv) {
       return existingConv;
@@ -55,20 +58,21 @@ export class ChatService {
       },
     });
 
-    const sender = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { fullName: true },
-    });
-
-    await this.prisma.notification.create({
-      data: {
-        userId: targetUserId,
-        type: NotificationType.NEW_MATCH,
-        title: 'New Campus Connection!',
-        body: `${sender?.fullName ?? 'A student'} connected with you via UniLink Auto-Match.`,
-        data: { conversationId: conversation.id },
-      },
-    });
+    // Fire-and-forget notification so response returns immediately
+    this.prisma.user
+      .findUnique({ where: { id: userId }, select: { fullName: true } })
+      .then((sender) =>
+        this.prisma.notification.create({
+          data: {
+            userId: targetUserId,
+            type: NotificationType.NEW_MATCH,
+            title: 'New Campus Connection!',
+            body: `${sender?.fullName ?? 'A student'} connected with you on UniConnect.`,
+            data: { conversationId: conversation.id },
+          },
+        }),
+      )
+      .catch(() => {});
 
     return conversation;
   }

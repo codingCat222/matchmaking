@@ -71,32 +71,57 @@ export default function StudentPublicProfilePage() {
   }, [studentId]);
 
   const handleConnect = async () => {
-    if (!student) return;
+    if (!student || connected) return;
+    setConnected(true);
+    setStatusMsg('Connection request sent!');
     try {
       await apiRequest(`/connections/${student.id}`, { method: 'POST' });
-      setConnected(true);
-      setStatusMsg('Connection request sent!');
     } catch (err: any) {
+      setConnected(false);
       setStatusMsg(err?.message || 'Could not send connection request');
     }
   };
 
   const handleLike = async () => {
-    if (!student) return;
+    if (!student || liked) return;
+    setLiked(true);
     try {
       const res = await apiRequest<{ isMutualMatch: boolean }>('/matchmaking/swipe', {
         method: 'POST',
         body: JSON.stringify({ targetUserId: student.id, action: 'LIKE' }),
       });
-      setLiked(true);
       setStatusMsg(res.isMutualMatch ? "It's a Match! Check your Messages." : 'Liked!');
     } catch (err: any) {
+      setLiked(false);
       setStatusMsg(err?.message || 'Could not like student');
     }
   };
 
   const handleMessage = async () => {
-    if (!student) return;
+    if (!student || openingChat) return;
+
+    // Instant 0ms jump if conversation with this student is already cached
+    if (typeof window !== 'undefined' && me?.id) {
+      try {
+        const cachedRaw = localStorage.getItem(`unilink_cache_convs_${me.id}`);
+        if (cachedRaw) {
+          const cachedList = JSON.parse(cachedRaw) as {
+            id: string;
+            participants?: { user: { id: string } }[];
+          }[];
+          const existing = cachedList.find((c) =>
+            c.participants?.some((p) => p.user.id === student.id),
+          );
+          if (existing) {
+            router.push(`/messages?conversationId=${existing.id}`);
+            return;
+          }
+        }
+      } catch {
+        // ignore cache parse errors
+      }
+    }
+
     setOpeningChat(true);
     try {
       const conv = await apiRequest<{ id: string }>(`/chat/direct/${student.id}`, {
@@ -104,7 +129,7 @@ export default function StudentPublicProfilePage() {
       });
       router.push(`/messages?conversationId=${conv.id}`);
     } catch (err: any) {
-      setStatusMsg(err?.message || 'Could not open chat');
+      setStatusMsg(err?.message || 'Could not open chat — tap Message to retry.');
     } finally {
       setOpeningChat(false);
     }

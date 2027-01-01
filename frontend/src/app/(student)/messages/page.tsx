@@ -102,14 +102,42 @@ function formatPreviewText(content: string | null | undefined) {
   return content ?? 'Say hello!';
 }
 
+function readCache<T>(key: string): T | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key: string, value: unknown) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore quota errors
+  }
+}
+
 export default function MessagesPage() {
   const me = getStoredUser();
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const convCacheKey = me?.id ? `unilink_cache_convs_${me.id}` : 'unilink_cache_convs';
+
+  const [conversations, setConversations] = useState<Conversation[]>(() => {
+    return readCache<Conversation[]>(convCacheKey) ?? [];
+  });
+  const [loadingConvs, setLoadingConvs] = useState(() => {
+    const cached = readCache<Conversation[]>(convCacheKey);
+    return !cached || cached.length === 0;
+  });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mobileShowThread, setMobileShowThread] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState<'ALL' | 'MATCH' | 'CONNECTION'>('ALL');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [text, setText] = useState('');
   const [callSession, setCallSession] = useState<ActiveCallSession | null>(null);
   const [profilePopup, setProfilePopup] = useState<PeerProfileDetail | null>(null);
@@ -128,30 +156,57 @@ export default function MessagesPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeId, mobileShowThread]);
 
+  // Load conversations with instant local cache + background refresh
   useEffect(() => {
     const requestedId =
       typeof window !== 'undefined'
         ? new URLSearchParams(window.location.search).get('conversationId')
         : null;
 
+    if (requestedId) {
+      setActiveId(requestedId);
+      setMobileShowThread(true);
+    } else if (conversations[0] && !activeId) {
+      setActiveId(conversations[0].id);
+    }
+
     apiRequest<Conversation[]>('/chat/conversations')
       .then((list) => {
-        setConversations(list ?? []);
-        if (requestedId && list?.some((c) => c.id === requestedId)) {
+        const safeList = list ?? [];
+        setConversations(safeList);
+        writeCache(convCacheKey, safeList);
+        if (requestedId && safeList.some((c) => c.id === requestedId)) {
           setActiveId(requestedId);
           setMobileShowThread(true);
-        } else if (list?.[0]) {
-          setActiveId(list[0].id);
+        } else if (!activeId && safeList[0]) {
+          setActiveId(safeList[0].id);
         }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {})
+      .finally(() => setLoadingConvs(false));
+  }, [convCacheKey]);
 
+  // Load active thread messages from cache instantly, then sync live from API + Socket.IO
   useEffect(() => {
     if (!activeId) return;
+    const msgCacheKey = `unilink_cache_msgs_${activeId}`;
+    const cachedMsgs = readCache<ChatMessage[]>(msgCacheKey);
+    if (cachedMsgs) {
+      setMessages(cachedMsgs);
+      setLoadingMsgs(false);
+    } else {
+      setMessages([]);
+      setLoadingMsgs(true);
+    }
+
     apiRequest<ChatMessage[]>(`/chat/conversations/${activeId}/messages`)
-      .then((msgs) => setMessages(msgs ?? []))
-      .catch(() => {});
+      .then((msgs) => {
+        const safe = msgs ?? [];
+        setMessages(safe);
+        writeCache(msgCacheKey, safe);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingMsgs(false));
 
     const socket = getChatSocket();
     socket.emit('join_conversation', { conversationId: activeId });
@@ -161,16 +216,22 @@ export default function MessagesPage() {
         playMessageSound();
       }
       setMessages((prev) => {
-        if (prev.some((m) => m.id === msg.id)) return prev;
-        const pendingIdx = prev.findIndex(
-          (m) => m.pending && m.senderId === msg.senderId && m.content === msg.content,
-        );
-        if (pendingIdx !== -1) {
-          const copy = [...prev];
-          copy[pendingIdx] = msg;
-          return copy;
+        let next: ChatMessage[];
+        if (prev.some((m) => m.id === msg.id)) {
+          next = prev;
+        } else {
+          const pendingIdx = prev.findIndex(
+            (m) => m.pending && m.senderId === msg.senderId && m.content === msg.content,
+          );
+          if (pendingIdx !== -1) {
+            next = [...prev];
+            next[pendingIdx] = msg;
+          } else {
+            next = [...prev, msg];
+          }
         }
-        return [...prev, msg];
+        writeCache(msgCacheKey, next);
+        return next;
       });
     };
 
@@ -227,6 +288,7 @@ export default function MessagesPage() {
 
   const sendMessageInstant = async (content: string) => {
     if (!activeId || !me) return;
+    const msgCacheKey = `unilink_cache_msgs_${activeId}`;
     const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const optimistic: ChatMessage = {
       id: tempId,
@@ -237,14 +299,20 @@ export default function MessagesPage() {
       sender: { id: me.id, fullName: me.fullName },
     };
 
-    setMessages((prev) => [...prev, optimistic]);
-    setConversations((prev) =>
-      prev.map((c) =>
+    setMessages((prev) => {
+      const next = [...prev, optimistic];
+      writeCache(msgCacheKey, next);
+      return next;
+    });
+    setConversations((prev) => {
+      const next = prev.map((c) =>
         c.id === activeId
           ? { ...c, messages: [{ content, createdAt: optimistic.createdAt, senderId: me.id }] }
           : c,
-      ),
-    );
+      );
+      writeCache(convCacheKey, next);
+      return next;
+    });
     playMessageSound();
 
     try {
@@ -254,8 +322,11 @@ export default function MessagesPage() {
       });
       setMessages((prev) => {
         const alreadyReplaced = prev.some((m) => m.id === created.id);
-        if (alreadyReplaced) return prev.filter((m) => m.id !== tempId);
-        return prev.map((m) => (m.id === tempId ? created : m));
+        const next = alreadyReplaced
+          ? prev.filter((m) => m.id !== tempId)
+          : prev.map((m) => (m.id === tempId ? created : m));
+        writeCache(msgCacheKey, next);
+        return next;
       });
     } catch {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
@@ -323,12 +394,12 @@ export default function MessagesPage() {
   };
 
   return (
-    <div className="w-full max-w-full overflow-hidden">
+    <div className="w-full max-w-full overflow-x-hidden">
       <div className="grid lg:grid-cols-12 gap-4 min-h-[72vh]">
-        {/* LEFT PANE: WhatsApp-style Chats List (Full-screen on mobile until a chat is tapped) */}
+        {/* LEFT PANE: WhatsApp-style Chats List */}
         <section
           className={cn(
-            'lg:col-span-4 bg-white lg:rounded-[28px] lg:border lg:border-[#6C5CE7]/15 lg:p-4 flex flex-col min-w-0',
+            'lg:col-span-4 bg-white lg:rounded-[28px] lg:border lg:border-[#6C5CE7]/15 lg:p-4 flex flex-col min-w-0 w-full',
             mobileShowThread ? 'hidden lg:flex' : 'flex',
           )}
         >
@@ -344,18 +415,17 @@ export default function MessagesPage() {
               </Link>
             </div>
 
-            {/* WhatsApp-style Search Pill */}
+            {/* 16px text-base prevents iOS Safari auto-zoom */}
             <div className="relative">
               <Search className="w-4 h-4 text-[#65607C] absolute left-4 top-1/2 -translate-y-1/2" />
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search chats..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#F6F4FF] text-sm text-[#171525] placeholder:text-[#65607C] focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]/40"
+                className="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#F6F4FF] text-base sm:text-sm text-[#171525] placeholder:text-[#65607C] focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]/40"
               />
             </div>
 
-            {/* Filter Chips like WhatsApp (All, Matches, Connections) */}
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {[
                 { id: 'ALL' as const, label: 'All' },
@@ -379,9 +449,21 @@ export default function MessagesPage() {
             </div>
           </div>
 
-          {/* Conversation Rows */}
+          {/* Conversation Rows (with skeleton while initial load runs) */}
           <div className="flex-1 divide-y divide-[#F2EFFC] overflow-y-auto min-w-0">
-            {filteredConversations.length === 0 ? (
+            {loadingConvs ? (
+              <div className="space-y-3 py-2">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="flex items-center gap-3 py-2">
+                    <div className="w-12 h-12 rounded-full bg-[#F6F4FF] animate-pulse shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3.5 w-32 rounded bg-[#F6F4FF] animate-pulse" />
+                      <div className="h-3 w-48 rounded bg-[#F6F4FF] animate-pulse" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : filteredConversations.length === 0 ? (
               <div className="py-12 text-center text-xs text-[#65607C] space-y-2">
                 <MessageCircle className="w-8 h-8 text-[#6C5CE7]/40 mx-auto" />
                 <p>No chats yet. Match or connect with a student to start chatting!</p>
@@ -400,7 +482,7 @@ export default function MessagesPage() {
                     type="button"
                     onClick={() => selectConversation(c.id)}
                     className={cn(
-                      'w-full flex items-center gap-3 py-3.5 px-2.5 text-left transition rounded-2xl min-w-0',
+                      'w-full flex items-center gap-3 py-3.5 px-2 text-left transition rounded-2xl min-w-0',
                       active ? 'lg:bg-[#ECE8FF]' : 'hover:bg-[#F6F4FF]',
                     )}
                   >
@@ -409,15 +491,15 @@ export default function MessagesPage() {
                         <img
                           src={other.profile.avatarUrl}
                           alt={other.fullName}
-                          className="w-13 h-13 rounded-full object-cover"
+                          className="w-12 h-12 rounded-full object-cover"
                         />
                       ) : (
-                        <div className="w-13 h-13 rounded-full bg-[#ECE8FF] text-[#6C5CE7] font-extrabold text-base flex items-center justify-center">
+                        <div className="w-12 h-12 rounded-full bg-[#ECE8FF] text-[#6C5CE7] font-extrabold text-base flex items-center justify-center">
                           {initial}
                         </div>
                       )}
                       {other?.isOnline && (
-                        <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                        <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white" />
                       )}
                     </div>
 
@@ -442,12 +524,12 @@ export default function MessagesPage() {
           </div>
         </section>
 
-        {/* RIGHT PANE: WhatsApp-style Fixed Full Chat Thread */}
+        {/* RIGHT PANE: Rock-Solid Full-Viewport Mobile Chat (fixed inset-0 h-[100dvh], zero shifting/clipping!) */}
         <section
           className={cn(
             'lg:col-span-8 bg-white lg:rounded-[28px] lg:border lg:border-[#6C5CE7]/15 flex flex-col justify-between overflow-hidden min-w-0',
             mobileShowThread
-              ? 'fixed inset-x-0 top-[65px] bottom-0 z-20 flex lg:static lg:h-[76vh]'
+              ? 'fixed inset-0 z-50 h-[100dvh] w-full max-w-[100vw] flex lg:static lg:z-auto lg:h-[76vh]'
               : 'hidden lg:flex lg:h-[76vh]',
           )}
         >
@@ -458,79 +540,82 @@ export default function MessagesPage() {
             </div>
           ) : (
             <>
-              {/* Chat Header */}
-              {activePeer && (
-                <div className="px-3 sm:px-5 py-3 border-b border-[#ECE8FF] flex items-center justify-between gap-2 bg-white">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => setMobileShowThread(false)}
-                      aria-label="Back to chats"
-                      className="lg:hidden w-9 h-9 rounded-full bg-[#F6F4FF] text-[#171525] flex items-center justify-center shrink-0"
-                    >
-                      <ChevronLeft className="w-5 h-5" />
-                    </button>
+              {/* Fixed Chat Header with iOS safe-area top padding */}
+              <div className="px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-[#ECE8FF] flex items-center justify-between gap-2 bg-white shrink-0 w-full">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setMobileShowThread(false)}
+                    aria-label="Back to chats"
+                    className="lg:hidden w-9 h-9 rounded-full bg-[#F6F4FF] text-[#171525] flex items-center justify-center shrink-0"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
 
-                    <button
-                      type="button"
-                      onClick={() => openWhatsAppProfilePopup(activePeer.id)}
-                      className="flex items-center gap-2.5 min-w-0 group text-left"
-                    >
-                      <div className="relative shrink-0">
-                        {activePeer.profile?.avatarUrl ? (
-                          <img
-                            src={activePeer.profile.avatarUrl}
-                            alt={activePeer.fullName}
-                            className="w-10 h-10 rounded-full object-cover ring-2 ring-[#ECE8FF]"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-[#ECE8FF] text-[#6C5CE7] font-extrabold text-sm flex items-center justify-center">
-                            {(activePeer.fullName?.[0] ?? 'S').toUpperCase()}
-                          </div>
-                        )}
-                        {activePeer.isOnline && (
-                          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-extrabold text-[#171525] group-hover:text-[#6C5CE7] truncate">
-                          {activePeer.fullName}
-                        </p>
-                        <p className="text-[11px] font-semibold text-[#65607C] truncate">
-                          {loadingProfile ? 'Loading profile...' : 'Tap for profile info'}
-                        </p>
-                      </div>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => startCall('audio')}
-                      title="Voice Call"
-                      aria-label="Start voice call"
-                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#F6F4FF] text-[#6C5CE7] hover:bg-[#ECE8FF] flex items-center justify-center transition"
-                    >
-                      <Phone className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startCall('video')}
-                      title="Video Call"
-                      aria-label="Start video call"
-                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#6C5CE7] text-white hover:bg-[#5848D6] flex items-center justify-center transition"
-                    >
-                      <Video className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => activePeer && openWhatsAppProfilePopup(activePeer.id)}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 group text-left"
+                  >
+                    <div className="relative shrink-0">
+                      {activePeer?.profile?.avatarUrl ? (
+                        <img
+                          src={activePeer.profile.avatarUrl}
+                          alt={activePeer.fullName}
+                          className="w-10 h-10 rounded-full object-cover ring-2 ring-[#ECE8FF]"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-[#ECE8FF] text-[#6C5CE7] font-extrabold text-sm flex items-center justify-center">
+                          {(activePeer?.fullName?.[0] ?? 'S').toUpperCase()}
+                        </div>
+                      )}
+                      {activePeer?.isOnline && (
+                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-extrabold text-[#171525] group-hover:text-[#6C5CE7] truncate">
+                        {activePeer?.fullName ?? 'Student'}
+                      </p>
+                      <p className="text-[11px] font-semibold text-[#65607C] truncate">
+                        {loadingProfile ? 'Loading profile...' : 'Tap for profile info'}
+                      </p>
+                    </div>
+                  </button>
                 </div>
-              )}
 
-              {/* Messages List — Properly wrapped, zero horizontal overflow */}
-              <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-2.5 bg-[#FAF9FF]">
-                {messages.length === 0 ? (
-                  <p className="text-center text-xs text-[#65607C] py-12">
-                    No messages yet. Say hello or tap the video icon to call!
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => startCall('audio')}
+                    title="Voice Call"
+                    aria-label="Start voice call"
+                    className="w-9 h-9 rounded-full bg-[#F6F4FF] text-[#6C5CE7] hover:bg-[#ECE8FF] flex items-center justify-center transition shrink-0"
+                  >
+                    <Phone className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startCall('video')}
+                    title="Video Call"
+                    aria-label="Start video call"
+                    className="w-9 h-9 rounded-full bg-[#6C5CE7] text-white hover:bg-[#5848D6] flex items-center justify-center transition shrink-0"
+                  >
+                    <Video className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable Messages Area */}
+              <div className="flex-1 overflow-y-auto overflow-x-hidden px-3.5 sm:px-5 py-4 space-y-2.5 bg-[#FAF9FF] w-full">
+                {loadingMsgs && messages.length === 0 ? (
+                  <div className="space-y-3 py-6">
+                    <div className="h-10 w-48 rounded-2xl bg-[#ECE8FF] animate-pulse" />
+                    <div className="h-10 w-56 rounded-2xl bg-[#ECE8FF] animate-pulse ml-auto" />
+                  </div>
+                ) : messages.length === 0 ? (
+                  <p className="text-center text-xs text-[#65607C] py-12 px-4">
+                    No messages yet. Say hello or tap the call icon above!
                   </p>
                 ) : (
                   messages.map((m) => {
@@ -591,7 +676,7 @@ export default function MessagesPage() {
                       >
                         <div
                           className={cn(
-                            'max-w-[82%] px-3.5 py-2.5 rounded-2xl text-sm break-words',
+                            'max-w-[80%] px-3.5 py-2.5 rounded-2xl text-sm break-words',
                             isMine
                               ? 'bg-[#6C5CE7] text-white rounded-br-sm'
                               : 'bg-white border border-[#6C5CE7]/15 text-[#171525] rounded-bl-sm',
@@ -622,19 +707,20 @@ export default function MessagesPage() {
                 <div ref={bottomRef} />
               </div>
 
-              {/* Message Composer */}
+              {/* Fixed Bottom Message Composer — 16px text-base prevents iOS Safari zoom! */}
               <form
                 onSubmit={handleSend}
-                className="p-3 border-t border-[#ECE8FF] bg-white flex items-center gap-2"
+                className="px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[#ECE8FF] bg-white flex items-center gap-2 shrink-0 w-full"
               >
                 <input
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="Message..."
-                  className="flex-1 min-w-0 bg-[#F6F4FF] rounded-full px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]"
+                  className="flex-1 min-w-0 bg-[#F6F4FF] rounded-full px-4 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]"
                 />
                 <button
                   type="submit"
+                  aria-label="Send message"
                   className="w-10 h-10 rounded-full bg-[#6C5CE7] text-white flex items-center justify-center shrink-0 hover:bg-[#5848D6]"
                 >
                   <Send className="w-4 h-4" />
@@ -648,7 +734,7 @@ export default function MessagesPage() {
       {/* WhatsApp-Style Student Profile Popup Modal */}
       {profilePopup && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setProfilePopup(null)}
         >
           <div
