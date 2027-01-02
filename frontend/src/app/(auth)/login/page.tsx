@@ -1,12 +1,13 @@
 'use client';
 
-import { ChevronLeft, Eye, EyeOff } from 'lucide-react';
+import { ChevronLeft, Eye, EyeOff, ScanFace } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { UniLinkLogo } from '@/components/shared/unilink-logo';
 import { apiRequest } from '@/lib/api-client';
 import { saveAuthSession, StoredUser } from '@/lib/auth';
+import { loginWithFaceIdPasskey } from '@/lib/passkey';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,6 +16,24 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [faceLoading, setFaceLoading] = useState(false);
+
+  const handleFaceIdLogin = async () => {
+    setError('');
+    setFaceLoading(true);
+    try {
+      const res = await loginWithFaceIdPasskey(email);
+      saveAuthSession(res.accessToken, res.refreshToken, res.user);
+      router.push(res.user.role === 'SUPER_ADMIN' || res.user.role === 'ADMIN' ? '/admin' : '/home');
+    } catch (err: any) {
+      setError(
+        err?.message ||
+          'Face ID login failed. Sign in with password first, then enable Face ID in your Profile.',
+      );
+    } finally {
+      setFaceLoading(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,6 +125,16 @@ export default function LoginPage() {
             className="w-full py-3.5 rounded-full bg-[#6C5CE7] text-white font-bold text-sm hover:bg-[#5848D6] transition disabled:opacity-60"
           >
             {loading ? 'Signing in...' : 'Sign in'}
+          </button>
+
+          <button
+            type="button"
+            disabled={faceLoading}
+            onClick={handleFaceIdLogin}
+            className="w-full py-3.5 rounded-full bg-[#F6F4FF] border border-[#6C5CE7]/25 text-[#6C5CE7] font-bold text-sm hover:bg-[#ECE8FF] transition inline-flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            <ScanFace className="w-5 h-5" />
+            {faceLoading ? 'Scanning Face ID...' : 'Sign in with Face ID / Touch ID'}
           </button>
         </form>
 

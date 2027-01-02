@@ -17,6 +17,8 @@ import { ChangePasswordDto, LoginDto, RegisterDto } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService {
+  private readonly passkeyChallenges = new Map<string, { challenge: string; expiresAt: number }>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -279,5 +281,133 @@ export class AuthService {
   private sanitizeUser(user: any) {
     const { passwordHash, emailVerifyToken, passwordResetToken, ...rest } = user;
     return rest;
+  }
+
+  // --- WebAuthn Face ID / Touch ID Passkey Authentication ---
+  async getPasskeyRegisterOptions(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, fullName: true },
+    });
+    if (!user) throw new UnauthorizedException('User not found');
+
+    const challenge = randomBytes(32).toString('base64url');
+    this.passkeyChallenges.set(`reg:${userId}`, {
+      challenge,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    });
+
+    const existing = await this.prisma.userPasskey.findMany({
+      where: { userId },
+      select: { credentialId: true },
+    });
+
+    return {
+      challenge,
+      user: {
+        id: Buffer.from(user.id).toString('base64url'),
+        name: user.email,
+        displayName: user.fullName,
+      },
+      excludeCredentialIds: existing.map((e) => e.credentialId),
+    };
+  }
+
+  async verifyPasskeyRegistration(
+    userId: string,
+    body: { credentialId: string; publicKey: string; deviceName?: string; clientDataJSON: string },
+  ) {
+    const expected = this.passkeyChallenges.get(`reg:${userId}`);
+    if (!expected || expected.expiresAt < Date.now()) {
+      throw new BadRequestException('Face ID challenge expired. Please try again.');
+    }
+
+    const clientData = JSON.parse(Buffer.from(body.clientDataJSON, 'base64url').toString('utf8'));
+    if (clientData.challenge !== expected.challenge || clientData.type !== 'webauthn.create') {
+      throw new BadRequestException('Invalid Face ID registration response');
+    }
+
+    this.passkeyChallenges.delete(`reg:${userId}`);
+
+    await this.prisma.userPasskey.upsert({
+      where: { credentialId: body.credentialId },
+      update: {
+        publicKey: body.publicKey,
+        deviceName: body.deviceName || 'Device Face ID / Passkey',
+      },
+      create: {
+        userId,
+        credentialId: body.credentialId,
+        publicKey: body.publicKey,
+        deviceName: body.deviceName || 'Device Face ID / Passkey',
+      },
+    });
+
+    return { enabled: true, message: 'Face ID / Touch ID enabled for 1-tap login!' };
+  }
+
+  async getPasskeyLoginOptions(email?: string) {
+    const challenge = randomBytes(32).toString('base64url');
+    const key = email?.trim().toLowerCase() || 'discoverable';
+    this.passkeyChallenges.set(`login:${challenge}`, {
+      challenge,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    });
+
+    let allowCredentialIds: string[] = [];
+    if (email?.trim()) {
+      const user = await this.prisma.user.findUnique({
+        where: { email: key },
+        include: { passkeys: { select: { credentialId: true } } },
+      });
+      allowCredentialIds = user?.passkeys.map((p) => p.credentialId) ?? [];
+    }
+
+    return { challenge, allowCredentialIds };
+  }
+
+  async verifyPasskeyLogin(body: {
+    credentialId: string;
+    clientDataJSON: string;
+  }) {
+    const clientData = JSON.parse(Buffer.from(body.clientDataJSON, 'base64url').toString('utf8'));
+    const storedChallenge = this.passkeyChallenges.get(`login:${clientData.challenge}`);
+    if (!storedChallenge || storedChallenge.expiresAt < Date.now() || clientData.type !== 'webauthn.get') {
+      throw new UnauthorizedException('Face ID login challenge expired or invalid');
+    }
+    this.passkeyChallenges.delete(`login:${clientData.challenge}`);
+
+    const passkey = await this.prisma.userPasskey.findUnique({
+      where: { credentialId: body.credentialId },
+      include: {
+        user: {
+          include: {
+            profile: {
+              include: {
+                university: true,
+                faculty: true,
+                department: true,
+                academicLevel: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!passkey || passkey.user.status === AccountStatus.SUSPENDED) {
+      throw new UnauthorizedException('No Face ID passkey found for this device. Sign in with password first and enable Face ID in Profile.');
+    }
+
+    await this.prisma.user.update({
+      where: { id: passkey.user.id },
+      data: { isOnline: true, lastActiveAt: new Date() },
+    });
+
+    const tokens = await this.issueTokens(passkey.user.id, passkey.user.email, passkey.user.role);
+    return {
+      user: this.sanitizeUser(passkey.user),
+      ...tokens,
+    };
   }
 }

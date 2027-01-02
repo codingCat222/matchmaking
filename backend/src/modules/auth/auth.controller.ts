@@ -50,4 +50,41 @@ export class AuthController {
   me(@CurrentUser('sub') userId: string) {
     return this.authService.me(userId);
   }
+
+  @ApiBearerAuth()
+  @Post('passkey/register-options')
+  @ApiOperation({ summary: 'Get WebAuthn Face ID / Touch ID registration challenge' })
+  passkeyRegisterOptions(@CurrentUser('sub') userId: string) {
+    return this.authService.getPasskeyRegisterOptions(userId);
+  }
+
+  @ApiBearerAuth()
+  @Post('passkey/register-verify')
+  @ApiOperation({ summary: 'Verify and save device Face ID / Touch ID passkey' })
+  passkeyRegisterVerify(
+    @CurrentUser('sub') userId: string,
+    @Body()
+    body: {
+      credentialId: string;
+      publicKey: string;
+      deviceName?: string;
+      clientDataJSON: string;
+    },
+  ) {
+    return this.authService.verifyPasskeyRegistration(userId, body);
+  }
+
+  @Public()
+  @Post('passkey/login-options')
+  @ApiOperation({ summary: 'Get WebAuthn Face ID / Touch ID login challenge' })
+  passkeyLoginOptions(@Body() body: { email?: string }) {
+    return this.authService.getPasskeyLoginOptions(body?.email);
+  }
+
+  @Public()
+  @Post('passkey/login-verify')
+  @ApiOperation({ summary: 'Sign in with native Face ID / Touch ID passkey' })
+  passkeyLoginVerify(@Body() body: { credentialId: string; clientDataJSON: string }) {
+    return this.authService.verifyPasskeyLogin(body);
+  }
 }

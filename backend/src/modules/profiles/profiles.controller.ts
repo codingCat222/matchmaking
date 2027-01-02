@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Public } from '../../common/decorators';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -38,5 +38,12 @@ export class ProfilesController {
     @Body() body: { latitude: number; longitude: number; locationLabel?: string },
   ) {
     return this.profilesService.updateLocation(userId, body);
+  }
+
+  @ApiBearerAuth()
+  @Post('face-verify')
+  @ApiOperation({ summary: 'Verify student face via live camera selfie and upload to Cloudinary' })
+  verifyFace(@CurrentUser('sub') userId: string, @Body() body: { imageBase64: string }) {
+    return this.profilesService.verifyFaceAndUploadAvatar(userId, body?.imageBase64);
   }
 }

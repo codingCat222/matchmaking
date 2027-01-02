@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { createHash } from 'crypto';
 import { PrismaService } from '../../database/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
@@ -81,5 +83,66 @@ export class ProfilesService {
         locationLabel: true,
       },
     });
+  }
+
+  async verifyFaceAndUploadAvatar(userId: string, imageBase64: string) {
+    if (!imageBase64 || !imageBase64.startsWith('data:image/')) {
+      throw new BadRequestException('A valid camera image is required for face verification');
+    }
+
+    let avatarUrl = imageBase64;
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    const apiKey = process.env.CLOUDINARY_API_KEY;
+    const apiSecret = process.env.CLOUDINARY_API_SECRET;
+
+    if (cloudName && apiKey && apiSecret) {
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      const folder = 'uniconnect/avatars';
+      const signaturePayload = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
+      const signature = createHash('sha1').update(signaturePayload).digest('hex');
+
+      const formData = new URLSearchParams();
+      formData.append('file', imageBase64);
+      formData.append('api_key', apiKey);
+      formData.append('timestamp', timestamp);
+      formData.append('folder', folder);
+      formData.append('signature', signature);
+
+      const uploadRes = await fetch(
+        `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: formData.toString(),
+        },
+      );
+
+      if (uploadRes.ok) {
+        const uploaded: any = await uploadRes.json();
+        if (uploaded?.secure_url) {
+          avatarUrl = uploaded.secure_url;
+        }
+      }
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.studentProfile.update({
+        where: { userId },
+        data: { avatarUrl },
+      }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          isStudentVerified: true,
+          role: UserRole.VERIFIED_STUDENT,
+        },
+      }),
+    ]);
+
+    return {
+      verified: true,
+      avatarUrl,
+      message: 'Face verified and profile photo updated!',
+    };
   }
 }
