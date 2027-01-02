@@ -154,7 +154,35 @@ export default function MessagesPage() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, activeId, mobileShowThread]);
+
+    // Keep the left Chats sidebar preview always synced with the latest message in the active thread
+    if (activeId && messages.length > 0) {
+      const latest = messages[messages.length - 1];
+      setConversations((prev) => {
+        const current = prev.find((c) => c.id === activeId);
+        if (!current) return prev;
+        if (current.messages[0]?.content === latest.content && current.messages[0]?.createdAt === latest.createdAt) {
+          return prev;
+        }
+        const next = prev.map((c) =>
+          c.id === activeId
+            ? {
+                ...c,
+                messages: [
+                  {
+                    content: latest.content,
+                    createdAt: latest.createdAt,
+                    senderId: latest.senderId,
+                  },
+                ],
+              }
+            : c,
+        );
+        writeCache(convCacheKey, next);
+        return next;
+      });
+    }
+  }, [messages, activeId, mobileShowThread, convCacheKey]);
 
   // Load conversations with instant local cache + background refresh
   useEffect(() => {
