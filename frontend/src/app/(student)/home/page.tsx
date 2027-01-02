@@ -601,19 +601,22 @@ export default function HomePage() {
                 <Flame className="w-3.5 h-3.5" /> {welcomeMatch.compatibilityScore}% Top Match
               </span>
               <h2 className="text-2xl font-extrabold text-[#171525]">
-                UniLink AI <span className="text-[#6C5CE7]">Matched You!</span>
+                UniConnect <span className="text-[#6C5CE7]">Matched You!</span>
               </h2>
             </div>
 
-            <div className="relative h-52 rounded-[24px] overflow-hidden border border-[#6C5CE7]/15">
-              <img
-                src={
-                  welcomeMatch.student.avatarUrl ||
-                  'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=600&auto=format&fit=crop&q=80'
-                }
-                alt={welcomeMatch.student.fullName}
-                className="w-full h-full object-cover"
-              />
+            <div className="relative h-52 rounded-[24px] overflow-hidden border border-[#6C5CE7]/15 bg-[#ECE8FF] flex items-center justify-center">
+              {welcomeMatch.student.avatarUrl ? (
+                <img
+                  src={welcomeMatch.student.avatarUrl}
+                  alt={welcomeMatch.student.fullName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-full bg-[#6C5CE7] text-white font-extrabold text-3xl flex items-center justify-center -mt-8">
+                  {(welcomeMatch.student.fullName?.[0] ?? 'U').toUpperCase()}
+                </div>
+              )}
               <div className="absolute inset-x-0 bottom-0 p-4 bg-black/55 text-white text-left">
                 <p className="text-lg font-extrabold flex items-center gap-1.5">
                   {welcomeMatch.student.fullName}, {welcomeMatch.student.age}

@@ -148,15 +148,18 @@ export default function MatchmakingPage() {
       ) : (
         /* Match Profile Card inspired by Reference 1 + Reference 2 % badge */
         <div className="bg-white/95 rounded-[34px] p-4 sm:p-5 shadow-xl shadow-[#6C5CE7]/15 border border-white space-y-5">
-          <div className="relative h-[400px] sm:h-[430px] rounded-[28px] overflow-hidden">
-            <img
-              src={
-                current.student.avatarUrl ||
-                'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=700&auto=format&fit=crop&q=80'
-              }
-              alt={current.student.fullName}
-              className="w-full h-full object-cover"
-            />
+          <div className="relative h-[400px] sm:h-[430px] rounded-[28px] overflow-hidden bg-[#ECE8FF] flex items-center justify-center">
+            {current.student.avatarUrl ? (
+              <img
+                src={current.student.avatarUrl}
+                alt={current.student.fullName}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-28 h-28 rounded-full bg-[#6C5CE7] text-white font-extrabold text-5xl flex items-center justify-center -mt-12">
+                {(current.student.fullName?.[0] ?? 'U').toUpperCase()}
+              </div>
+            )}
 
             {/* Top Badges */}
             <div className="absolute top-4 left-4">
