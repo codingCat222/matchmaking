@@ -8,6 +8,7 @@ import {
   Heart,
   Home,
   Layers,
+  Lock,
   LogOut,
   MapPin,
   MessageCircle,
@@ -22,6 +23,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ActiveCallSession, VideoCallModal } from '@/components/chat/video-call-modal';
+import { AppLockScreen } from '@/components/shared/app-lock-screen';
 import {
   getStoredLocation,
   StoredLocation,
@@ -29,6 +31,12 @@ import {
 } from '@/components/shared/location-gate';
 import { UniLinkLogo } from '@/components/shared/unilink-logo';
 import { apiRequest } from '@/lib/api-client';
+import {
+  AppLockConfig,
+  getAppLockConfig,
+  isAppUnlockedForSession,
+  lockAppNow,
+} from '@/lib/app-lock';
 import { clearAuthSession, getStoredUser, StoredUser } from '@/lib/auth';
 import { getChatSocket } from '@/lib/socket';
 import {
@@ -76,6 +84,8 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [incomingCall, setIncomingCall] = useState<ActiveCallSession | null>(null);
   const [hideBottomNav, setHideBottomNav] = useState(false);
+  const [appLockConfig, setAppLockConfig] = useState<AppLockConfig | null>(null);
+  const [isAppLocked, setIsAppLocked] = useState(false);
   const lastSeenNotifId = useRef<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -87,6 +97,26 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
     }
     setUser(stored);
     setMuted(isSoundMuted());
+
+    const cfg = getAppLockConfig(stored.id);
+    setAppLockConfig(cfg);
+    if (cfg.enabled && (cfg.pinHash || cfg.faceIdEnabled) && !isAppUnlockedForSession(stored.id)) {
+      setIsAppLocked(true);
+    }
+
+    const onLockUpdated = (e: Event) => {
+      const next = (e as CustomEvent<AppLockConfig>).detail;
+      if (next) setAppLockConfig(next);
+    };
+    const onLockNow = () => {
+      const latest = getAppLockConfig(stored.id);
+      setAppLockConfig(latest);
+      if (latest.enabled && (latest.pinHash || latest.faceIdEnabled)) {
+        setIsAppLocked(true);
+      }
+    };
+    window.addEventListener('uniconnect-app-lock-updated', onLockUpdated);
+    window.addEventListener('uniconnect-lock-app', onLockNow);
 
     const loc = getStoredLocation();
     if (loc) {
@@ -101,7 +131,11 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
       }
     };
     window.addEventListener('unilink-location-updated', onLocUpdate);
-    return () => window.removeEventListener('unilink-location-updated', onLocUpdate);
+    return () => {
+      window.removeEventListener('unilink-location-updated', onLocUpdate);
+      window.removeEventListener('uniconnect-app-lock-updated', onLockUpdated);
+      window.removeEventListener('uniconnect-lock-app', onLockNow);
+    };
   }, [router]);
 
   // Close profile dropdown on outside click or route change
@@ -449,6 +483,18 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
                       {muted ? 'Off' : 'On'}
                     </span>
                   </button>
+                  {appLockConfig?.enabled && user && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        lockAppNow(user.id);
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-bold text-[#171525] hover:bg-[#F6F4FF]"
+                    >
+                      <Lock className="w-4 h-4 text-[#6C5CE7]" /> Lock App Now
+                    </button>
+                  )}
                   {(user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') && (
                     <Link
                       href="/admin"
@@ -518,6 +564,20 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
         <VideoCallModal
           session={incomingCall}
           onClose={() => setIncomingCall(null)}
+        />
+      )}
+
+      {/* WhatsApp-style App Lock Overlay */}
+      {isAppLocked && user && appLockConfig && (
+        <AppLockScreen
+          userId={user.id}
+          userName={user.fullName}
+          config={appLockConfig}
+          onUnlock={() => setIsAppLocked(false)}
+          onSignOut={() => {
+            setIsAppLocked(false);
+            handleLogout();
+          }}
         />
       )}
 

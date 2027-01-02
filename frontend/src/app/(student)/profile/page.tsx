@@ -1,9 +1,17 @@
 'use client';
 
-import { Camera, Check, Fingerprint, ScanFace, ShieldCheck } from 'lucide-react';
+import { Camera, Check, Fingerprint, KeyRound, Lock, ScanFace, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { FaceScanModal } from '@/components/shared/face-scan-modal';
 import { apiRequest } from '@/lib/api-client';
+import {
+  AppLockConfig,
+  getAppLockConfig,
+  hashAppPin,
+  lockAppNow,
+  markAppUnlocked,
+  saveAppLockConfig,
+} from '@/lib/app-lock';
 import { registerFaceIdPasskey } from '@/lib/passkey';
 
 export default function ProfilePage() {
@@ -13,8 +21,20 @@ export default function ProfilePage() {
   const [intention, setIntention] = useState('BOTH');
   const [saved, setSaved] = useState(false);
   const [showFaceScan, setShowFaceScan] = useState(false);
-  const [passkeyMsg, setPasskeyMsg] = useState('');
-  const [enablingPasskey, setEnablingPasskey] = useState(false);
+
+  // WhatsApp-style App Lock state
+  const [lockConfig, setLockConfig] = useState<AppLockConfig>({
+    enabled: false,
+    pinHash: null,
+    faceIdEnabled: false,
+    credentialId: null,
+  });
+  const [showPinForm, setShowPinForm] = useState(false);
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [securityMsg, setSecurityMsg] = useState('');
+  const [securityErr, setSecurityErr] = useState('');
+  const [enablingFaceId, setEnablingFaceId] = useState(false);
 
   const loadProfile = () => {
     apiRequest<any>('/profiles/me')
@@ -23,6 +43,9 @@ export default function ProfilePage() {
         setBio(p.bio ?? '');
         setIdealPartner(p.idealPartner ?? '');
         setIntention(p.relationshipIntention ?? 'BOTH');
+        if (p?.user?.id) {
+          setLockConfig(getAppLockConfig(p.user.id));
+        }
       })
       .catch(() => {});
   };
@@ -45,16 +68,82 @@ export default function ProfilePage() {
     setTimeout(() => setSaved(false), 2500);
   };
 
+  const handleSavePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile?.user?.id) return;
+    setSecurityErr('');
+    setSecurityMsg('');
+
+    if (!/^\d{4}$/.test(newPin)) {
+      setSecurityErr('Please enter a 4-digit numeric PIN (e.g. 2468).');
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setSecurityErr('PINs do not match.');
+      return;
+    }
+
+    const pinHash = await hashAppPin(newPin);
+    const updated: AppLockConfig = {
+      ...lockConfig,
+      enabled: true,
+      pinHash,
+    };
+    saveAppLockConfig(profile.user.id, updated);
+    markAppUnlocked(profile.user.id);
+    setLockConfig(updated);
+    setNewPin('');
+    setConfirmPin('');
+    setShowPinForm(false);
+    setSecurityMsg('App Lock PIN saved! UniConnect will ask for your PIN or Face ID when opened.');
+  };
+
   const handleEnableFaceId = async () => {
-    setEnablingPasskey(true);
-    setPasskeyMsg('');
+    if (!profile?.user?.id) return;
+    setEnablingFaceId(true);
+    setSecurityErr('');
+    setSecurityMsg('');
     try {
       const res = await registerFaceIdPasskey();
-      setPasskeyMsg(res.message);
+      const updated: AppLockConfig = {
+        ...lockConfig,
+        enabled: true,
+        faceIdEnabled: true,
+        credentialId: res.credentialId,
+      };
+      saveAppLockConfig(profile.user.id, updated);
+      markAppUnlocked(profile.user.id);
+      setLockConfig(updated);
+      setSecurityMsg('Face ID / Touch ID App Lock enabled on this device!');
     } catch (err: any) {
-      setPasskeyMsg(err?.message || 'Could not enable Face ID on this device.');
+      setSecurityErr(err?.message || 'Could not enable Face ID on this device. You can still use a 4-digit App PIN.');
     } finally {
-      setEnablingPasskey(false);
+      setEnablingFaceId(false);
+    }
+  };
+
+  const handleToggleAppLock = () => {
+    if (!profile?.user?.id) return;
+    setSecurityErr('');
+    setSecurityMsg('');
+
+    if (lockConfig.enabled) {
+      const updated: AppLockConfig = { ...lockConfig, enabled: false };
+      saveAppLockConfig(profile.user.id, updated);
+      setLockConfig(updated);
+      setSecurityMsg('App Lock turned off.');
+      return;
+    }
+
+    // Turning ON: if PIN or Face ID already configured, enable immediately; otherwise open PIN setup
+    if (lockConfig.pinHash || lockConfig.faceIdEnabled) {
+      const updated: AppLockConfig = { ...lockConfig, enabled: true };
+      saveAppLockConfig(profile.user.id, updated);
+      markAppUnlocked(profile.user.id);
+      setLockConfig(updated);
+      setSecurityMsg('App Lock turned on!');
+    } else {
+      setShowPinForm(true);
     }
   };
 
@@ -102,42 +191,146 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      {/* Face ID & Live Selfie Verification Card */}
+      {/* WhatsApp-Style App Lock, Face ID & Verification Card */}
       <div className="bg-white rounded-[32px] p-6 shadow-sm border border-[#6C5CE7]/15 space-y-4">
-        <div>
-          <h2 className="text-lg font-extrabold text-[#171525] flex items-center gap-2">
-            <ScanFace className="w-5 h-5 text-[#6C5CE7]" /> Face ID &amp; Verification
-          </h2>
-          <p className="text-xs text-[#65607C] mt-1">
-            Enable 1-tap Face ID / Touch ID sign-in and verify your real student photo via live
-            camera scan.
-          </p>
-        </div>
-
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-extrabold text-[#171525] flex items-center gap-2">
+              <Lock className="w-5 h-5 text-[#6C5CE7]" /> App Lock &amp; Verification
+            </h2>
+            <p className="text-xs text-[#65607C] mt-1">
+              Just like WhatsApp: optionally lock UniConnect with a 4-digit App PIN and Face ID /
+              Touch ID on this device.
+            </p>
+          </div>
           <button
             type="button"
-            disabled={enablingPasskey}
+            onClick={handleToggleAppLock}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition shrink-0 ${
+              lockConfig.enabled
+                ? 'bg-[#6C5CE7] text-white'
+                : 'bg-[#F6F4FF] text-[#65607C] border border-[#6C5CE7]/20'
+            }`}
+          >
+            {lockConfig.enabled ? 'App Lock: ON' : 'App Lock: OFF'}
+          </button>
+        </div>
+
+        <div className="grid sm:grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setSecurityErr('');
+              setShowPinForm((v) => !v);
+            }}
+            className="py-3 px-4 rounded-full bg-[#F6F4FF] border border-[#6C5CE7]/25 text-[#171525] font-bold text-xs hover:bg-[#ECE8FF] transition inline-flex items-center justify-center gap-2"
+          >
+            <KeyRound className="w-4 h-4 text-[#6C5CE7]" />
+            {lockConfig.pinHash ? 'Change App PIN' : 'Set App PIN'}
+          </button>
+
+          <button
+            type="button"
+            disabled={enablingFaceId}
             onClick={handleEnableFaceId}
-            className="py-3 px-4 rounded-full bg-[#6C5CE7] text-white font-bold text-xs sm:text-sm hover:bg-[#5848D6] transition inline-flex items-center justify-center gap-2 disabled:opacity-60"
+            className="py-3 px-4 rounded-full bg-[#6C5CE7] text-white font-bold text-xs hover:bg-[#5848D6] transition inline-flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <Fingerprint className="w-4 h-4" />
-            {enablingPasskey ? 'Activating Face ID...' : 'Enable Face ID / Touch ID'}
+            {enablingFaceId
+              ? 'Setting up...'
+              : lockConfig.faceIdEnabled
+                ? 'Face ID Active'
+                : 'Add Face ID'}
           </button>
 
           <button
             type="button"
             onClick={() => setShowFaceScan(true)}
-            className="py-3 px-4 rounded-full bg-[#F6F4FF] border border-[#6C5CE7]/25 text-[#6C5CE7] font-bold text-xs sm:text-sm hover:bg-[#ECE8FF] transition inline-flex items-center justify-center gap-2"
+            className="py-3 px-4 rounded-full bg-[#F6F4FF] border border-[#6C5CE7]/25 text-[#6C5CE7] font-bold text-xs hover:bg-[#ECE8FF] transition inline-flex items-center justify-center gap-2"
           >
             <Camera className="w-4 h-4" />
-            Live Face Scan &amp; Photo
+            Live Face Verify
           </button>
         </div>
 
-        {passkeyMsg && (
+        {showPinForm && (
+          <form
+            onSubmit={handleSavePin}
+            className="rounded-2xl bg-[#F6F4FF] p-4 space-y-3 border border-[#6C5CE7]/15"
+          >
+            <p className="text-xs font-extrabold text-[#171525]">
+              Create 4-Digit App Passcode
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="4-digit PIN"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#6C5CE7]/20 text-base sm:text-sm font-bold tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]"
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                value={confirmPin}
+                onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Confirm PIN"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#6C5CE7]/20 text-base sm:text-sm font-bold tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-[#6C5CE7]"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-full bg-[#6C5CE7] text-white text-xs font-bold hover:bg-[#5848D6]"
+              >
+                Save App PIN
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPinForm(false)}
+                className="px-4 py-2 rounded-full bg-white text-[#65607C] text-xs font-bold"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        {lockConfig.enabled && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#F6F4FF] px-4 py-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ScanFace className="w-4 h-4 text-[#6C5CE7] shrink-0" />
+              <p className="text-xs font-semibold text-[#171525] truncate">
+                Protected with{' '}
+                {[
+                  lockConfig.pinHash ? '4-digit PIN' : null,
+                  lockConfig.faceIdEnabled ? 'Face ID / Touch ID' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' + ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => lockAppNow(profile.user.id)}
+              className="px-3.5 py-1.5 rounded-full bg-white border border-[#6C5CE7]/25 text-[#6C5CE7] text-xs font-bold hover:bg-[#ECE8FF] shrink-0"
+            >
+              Lock Now
+            </button>
+          </div>
+        )}
+
+        {securityErr && (
+          <p className="text-xs font-bold text-rose-600 bg-rose-50 px-4 py-2.5 rounded-2xl">
+            {securityErr}
+          </p>
+        )}
+        {securityMsg && (
           <p className="text-xs font-bold text-[#6C5CE7] bg-[#F6F4FF] px-4 py-2.5 rounded-2xl">
-            {passkeyMsg}
+            {securityMsg}
           </p>
         )}
       </div>
@@ -213,7 +406,7 @@ export default function ProfilePage() {
                   }
                 : prev,
             );
-            setPasskeyMsg('Face verified and profile photo uploaded to Cloudinary!');
+            setSecurityMsg('Face verified and profile photo uploaded to Cloudinary!');
           }}
         />
       )}

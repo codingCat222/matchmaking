@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { UniLinkLogo } from '@/components/shared/unilink-logo';
 import { apiRequest } from '@/lib/api-client';
 import { saveAuthSession, StoredUser } from '@/lib/auth';
+import { markAppUnlocked } from '@/lib/app-lock';
 import { loginWithFaceIdPasskey } from '@/lib/passkey';
 
 export default function LoginPage() {
@@ -24,6 +25,7 @@ export default function LoginPage() {
     try {
       const res = await loginWithFaceIdPasskey(email);
       saveAuthSession(res.accessToken, res.refreshToken, res.user);
+      markAppUnlocked(res.user.id);
       router.push(res.user.role === 'SUPER_ADMIN' || res.user.role === 'ADMIN' ? '/admin' : '/home');
     } catch (err: any) {
       setError(
@@ -50,6 +52,7 @@ export default function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
       saveAuthSession(res.accessToken, res.refreshToken, res.user);
+      markAppUnlocked(res.user.id);
       router.push(res.user.role === 'SUPER_ADMIN' || res.user.role === 'ADMIN' ? '/admin' : '/home');
     } catch (err: any) {
       setError(err?.message || 'Unable to sign in');
